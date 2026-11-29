@@ -20,11 +20,11 @@ from PySide6.QtGui import QImage, QImageReader
 from .. import config
 from . import proto
 
-CHOICES = {"face": "orbit", "clockCol": 0, "mixed": False, "minCol": 2, "secCol": 1, "h24": True, "secs": False, "art": "lattice", "artCol": 0, "pace": 85,
+CHOICES = {"look": 2, "artGrid": True, "glow": True, "face": "orbit", "clockCol": 0, "mixed": False, "minCol": 2, "secCol": 1, "h24": True, "secs": False, "art": "lattice", "artCol": 0, "pace": 85,
            "effect": 0, "effCols": [1, 3, 5], "solidCol": 6,
            "item": "", "slides": [], "every": 60, "shuffle": False, "faces": [], "faceOrder": "order", "faceCol": 0,
-           "cdSet": 1500, "score": [0, 0], "timerStyle": "minimal",
-           "text": "Hello", "textCol": 3, "textSpeed": 5, "textSize": 55, "textFont": "sans", "textLook": "crisp",
+           "cdSet": 1500, "score": [0, 0], "timerStyle": "grid",
+           "text": "Hello", "textCol": 3, "textSpeed": 5, "textSize": 55, "textFont": "grid", "textLook": "crisp",
            "tune": dict(proto.TUNE), "flip": False, "eco": {"on": False, "start": 22 * 60, "end": 7 * 60, "light": 10}, "held": True}
 # the assistant's faces Room draws (qml/pixeldata.js, ASSIST) — they're chosen alongside Library pictures, as
 # "drawn:<id>"; the screen draws the frames and hands them over (drawnFace) and they're made into a GIF here
@@ -49,9 +49,11 @@ class Pixel(QObject):
         self.store = config.State("pixel")
         saved = {} if demo else self.store.read()
         self.sel = dict(CHOICES, **(saved.get("sel") or {}))
+        if (saved.get("sel") or {}).get("look", 1) < 2:  # (29 Nov: timers and text move to the Grid's language)
+            self.sel.update(look=2, timerStyle="grid" if self.sel["timerStyle"] == "minimal" else self.sel["timerStyle"], textFont="grid")
         self.on = saved.get("on", True)
         self.bright = int(saved.get("bright", 50))
-        self.mode = saved.get("mode", "")             # clockface · art · text · effect · colour · library · slideshow
+        self.mode = saved.get("mode", "")             # clockface · art · text · effect · colour · glow · library · slideshow
         if self.mode == "classic" or (self.mode == "clockface" and self.sel["face"] in GONE):
             self.mode, self.label, self.sel["face"] = "clockface", "Orbit", "orbit"      # (a face that's been taken out)
         self._stills = False                          # the display is in its picture mode (the last thing sent was a still)
@@ -78,6 +80,8 @@ class Pixel(QObject):
                 self.mode, self.label, self.sel["art"], self.sel["artCol"] = "art", "Tunnel", "tunnel", 5
             if "light" in scr:
                 self.mode, self.label = "effect", "Gradient sweep"
+            if "glow" in scr:
+                self.mode, self.label, self.sel["solidCol"] = "glow", "One colour", 5
             if "face" in scr:
                 self.items = [{"id": n + ".gif", "name": n.capitalize(), "url": "", "sample": i} for i, n in enumerate(["heart", "comet", "snow"])]
                 self.sel.update(faces=["drawn:look", "drawn:talk", "heart.gif"], faceCol=2)
@@ -192,7 +196,7 @@ class Pixel(QObject):
             self._effect()
         elif self.mode == "colour":
             self._cmd(proto.colour(*self._tint(self.sel["solidCol"])))
-        elif self.mode in ("art", "text"):
+        elif self.mode in ("art", "text", "glow"):
             try:
                 self._loop("gif", self.gif_path.read_bytes())
             except OSError:
@@ -232,7 +236,7 @@ class Pixel(QObject):
             self._made.clear()
             self._warm()
             if self._up() and self.on and not self.over:
-                if self.mode in ("clockface", "art", "text"):
+                if self.mode in ("clockface", "art", "text", "glow"):
                     self.redraw.emit()
                 else:
                     self._rest()

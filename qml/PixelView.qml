@@ -53,6 +53,8 @@ Item {
     readonly property string effKey: v.sel.effCols.join(",")
     readonly property var effCols: effKey.split(",").map(Number)
     readonly property int solidCol: v.sel.solidCol
+    readonly property bool glow: v.sel.glow !== false                    // one colour, glowing on the grid (or the display's own fill)
+    readonly property bool artGrid: v.sel.artGrid !== false               // art seen through the lattice
     readonly property string over: v.over                       // up for now: timer · native · face
     readonly property string overItem: v.overItem
     readonly property string itemsKey: JSON.stringify(v.items)
@@ -98,7 +100,10 @@ Item {
     readonly property var tabs: [["clock", "Clock"], ["art", "Art"], ["light", "Light"], ["timers", "Timers"], ["text", "Text"], ["face", "Assistant face"], ["library", "Library"], ["setup", "Setup"]]
     property string tab: { var m = /^pixel-([a-z]+)/.exec(startScreen); return m && m[1] !== "lost" ? m[1] : "clock" }
     onTabChanged: if (tab === "library" || tab === "face") pixel.rescan()
-    Component.onCompleted: if (startScreen === "pixel-tune") { tab = "setup"; tuning.open = true }      // (checks)
+    Component.onCompleted: {                                        // (checks)
+        if (startScreen === "pixel-tune") { tab = "setup"; tuning.open = true }
+        if (startScreen === "pixel-message") { tab = "text"; editor.open = true }
+    }
     property int artPage: 0
 
     // ---------------------------------------------------------------- the clock faces
@@ -122,7 +127,7 @@ Item {
         function onAgain() { pv.sentAt = -1; pv.keepTime() }
         function onRedraw() {              // (the picture tuning changed: what's showing, drawn and sent again)
             if (pv.over !== "") return
-            if (pv.mode === "art") pv.showArt(pv.art); else if (pv.mode === "text") pv.showText(); else { pv.sentAt = -1; pv.keepTime() }
+            if (pv.mode === "art") pv.showArt(pv.art); else if (pv.mode === "text") pv.showText(); else if (pv.mode === "glow") pv.showGlow(); else { pv.sentAt = -1; pv.keepTime() }
         }
     }
     function clockAgain() { if (mode === "clockface") showFace(face) }
@@ -131,13 +136,16 @@ Item {
     // at a time between the screen's own frames, so a tap never holds the screen up) or a message's, then sent as one
     property var job: null
     readonly property bool drawing: job !== null
-    function showArt(id) { pixel.loopBegin(); job = { id: id, i: 0, n: Pix.ART_FRAMES, col: col(artCol), ms: pace, mode: "art", label: Pix.ART_NAMES[id] } }
+    function artPx(id, t, c) { return artGrid ? Pix.gArtFrame(id, t, c) : Pix.artFrame(id, t, c) }
+    function showArt(id) { pixel.loopBegin(); job = { id: id, i: 0, n: Pix.ART_FRAMES, col: col(artCol), ms: pace, mode: "art", label: Pix.ART_NAMES[id], grid: artGrid } }
+    function showGlow() { pixel.loopBegin(); job = { glow: true, i: 0, n: Pix.ART_FRAMES, col: col(solidCol), ms: 90, mode: "glow", label: "One colour" } }
+    function showColour() { if (glow) showGlow(); else pixel.colour("One colour") }
     function sendFrames(frames, mode, label, ms) { pixel.loopBegin(); job = { frames: frames, i: 0, n: frames.length, ms: ms, mode: mode, label: label } }
     Timer {
         interval: 1; repeat: true; running: pv.job !== null
         onTriggered: {
             var j = pv.job
-            for (var k = 0; k < (j.frames ? 12 : 2) && j.i < j.n; k++, j.i++) pixel.loopFrame((j.frames ? j.frames[j.i] : Pix.artFrame(j.id, j.i / j.n, j.col)).buffer)
+            for (var k = 0; k < (j.frames ? 12 : 2) && j.i < j.n; k++, j.i++) pixel.loopFrame((j.frames ? j.frames[j.i] : j.glow ? Pix.gGlow(j.col, j.i / j.n) : j.grid ? Pix.gArtFrame(j.id, j.i / j.n, j.col) : Pix.artFrame(j.id, j.i / j.n, j.col)).buffer)
             if (j.i >= j.n) { pv.job = null; pixel.loopEnd(j.mode, j.label, j.ms) }
         }
     }
@@ -152,6 +160,12 @@ Item {
     readonly property string textLine: (text.trim() || " ").replace(/\s+/g, " ")
     TextMetrics { id: measure; font.family: pv.textFamily; font.pixelSize: pv.textPx; font.bold: true; text: pv.textLine }
     function writeText(why) {              // the strip made as long as the message (plus a display's width each side), then written
+        if (textFont === "grid") {         // (the Grid typeface: drawn dot by dot in pixeldata.js, no strip needed)
+            var g = Pix.gTextFrames(textLine, col(textCol)), str = textLine
+            textFrames = g.frames; textMs = Math.max(20, Math.round(160 / textSpeed)) * g.step; textI = 0
+            if (why === "send") sendFrames(g.frames, "text", str.length > 22 ? str.slice(0, 21) + "…" : str, textMs)
+            return
+        }
         strip.want = why
         strip.width = Math.min(4000, Math.ceil(measure.advanceWidth) + 64)
         Qt.callLater(strip.requestPaint)
@@ -192,7 +206,10 @@ Item {
     // ---------------------------------------------------------------- timers and the scoreboard, up for now.
     // "Minimal": drawn here in the clock's digits and colour, sent each second. "Built-in": the display's own screens.
     property string tool: startScreen.indexOf("-sw") > 0 ? "sw" : startScreen.indexOf("-score") > 0 ? "score" : "cd"
-    readonly property bool minimal: timerStyle === "minimal"
+    readonly property bool minimal: timerStyle !== "builtin"              // drawn here: in the Grid's language, or the first way
+    readonly property bool gridT: timerStyle !== "minimal"
+    function timerPx(kind, s, total) { return gridT ? Pix.gTimerFrame(kind, s, total, col(clockCol), mixed ? col(minCol) : undefined) : Pix.timerFrame(kind, s, total, col(clockCol)) }
+    function scorePx(a, b) { return gridT ? Pix.gScoreFrame(a, b, col(clockCol), mixed ? col(minCol) : undefined) : Pix.scoreFrame(a, b, col(clockCol)) }
     property var tm: null                  // a running countdown ("cd") or stopwatch ("sw"): { kind, total, t0, paused, at }
     property int tmSecs: 0
     property int tmLast: -1
@@ -211,7 +228,7 @@ Item {
         var t = tm; if (!t || t.paused) return
         var s = tmNow(); if (s === tmLast) return
         tmLast = s; tmSecs = s
-        up(t.kind, Pix.timerFrame(t.kind, s, t.total, col(clockCol)))
+        up(t.kind, timerPx(t.kind, s, t.total))
         if (t.kind === "cd" && s <= 0) { tm = null; blink.n = 0; blink.start() }
     }
     Timer { interval: 200; repeat: true; running: pv.tm !== null && !pv.tm.paused; onTriggered: pv.tmTick() }
@@ -219,7 +236,7 @@ Item {
         id: blink
         property int n: 0
         interval: 450; repeat: true
-        onTriggered: { n++; pv.up("cd", n % 2 ? Pix.blank() : Pix.timerFrame("cd", 0, 1, pv.col(pv.clockCol))); if (n >= 6) { stop(); pixel.restore() } }
+        onTriggered: { n++; pv.up("cd", n % 2 ? Pix.blank() : pv.timerPx("cd", 0, 1)); if (n >= 6) { stop(); pixel.restore() } }
     }
     function tmStart(kind) {
         blink.stop(); scoreUp = false; nativeKind = ""
@@ -238,12 +255,12 @@ Item {
     }
     function scoreShow() {
         blink.stop(); tm = null; nativeKind = ""; scoreUp = true
-        if (minimal) up("score", Pix.scoreFrame(scoreA, scoreB, col(clockCol))); else { nativeKind = "score"; pixel.native("score", scoreA, scoreB) }
+        if (minimal) up("score", scorePx(scoreA, scoreB)); else { nativeKind = "score"; pixel.native("score", scoreA, scoreB) }
     }
     function scoreSet(a, b) {
         a = Math.max(0, Math.min(999, a)); b = Math.max(0, Math.min(999, b))
         pixel.choose("score", [a, b])
-        if (scoreUp && over !== "") { if (minimal) up("score", Pix.scoreFrame(a, b, col(clockCol))); else pixel.native("score", a, b) }
+        if (scoreUp && over !== "") { if (minimal) up("score", scorePx(a, b)); else pixel.native("score", a, b) }
     }
     // whatever was up is gone (it finished, or something else was put on the display)
     onOverChanged: if (over === "") { tm = null; blink.stop(); scoreUp = false; nativeKind = ""; nativePaused = false }
@@ -284,7 +301,7 @@ Item {
     property int effF: 0
     Timer {
         interval: pv.mode === "art" ? Math.max(120, pv.pace) : 120; repeat: true
-        running: pv.shown && pv.linked && pv.on && pv.over === "" && (pv.mode === "art" || pv.mode === "effect" || pv.mode === "text")
+        running: pv.shown && pv.linked && pv.on && pv.over === "" && (pv.mode === "art" || pv.mode === "glow" || pv.mode === "effect" || pv.mode === "text")
         onTriggered: { pv.artT = (pv.artT + 1 / Pix.ART_FRAMES) % 1; pv.effF = (pv.effF + 1) % 24; pv.textI++ }
     }
     readonly property var picture: {
@@ -294,7 +311,8 @@ Item {
         if (shownItem && shownItem.drawn) return Pix.assistFrame(shownItem.drawn, faceT, col(faceCol))
         if (shownItem) return shownItem.url === "" ? Pix.artFrame(shownItem.id.replace(".gif", ""), 0.3, col(8)) : null
         if (mode === "text") return textFrames.length ? textFrames[textI % textFrames.length] : Pix.blank()
-        if (mode === "art") return Pix.artFrame(art, artT, col(artCol))
+        if (mode === "art") return artPx(art, artT, col(artCol))
+        if (mode === "glow") return Pix.gGlow(col(solidCol), artT)
         if (mode === "effect") return Pix.effectFrame(effect, effCols.map(col), effF)
         if (mode === "colour") return Pix.solid(col(solidCol))
         if (mode === "clockface") return faceFrame(face, secs ? now : minuteNow)
@@ -314,7 +332,7 @@ Item {
                                    : mode === "text" ? "Scrolling text" : mode === "library" ? "From the library" : mode === "slideshow" ? "Slideshow · changes every " + everText(every)
                                    : mode === "clockface" ? "Clock face · kept in time by Room"
                                    : mode === "art" ? "Art · loops on the display" : mode === "effect" ? "Effect · made by the display"
-                                   : mode === "colour" ? "One colour" : "Tap something below to show it"
+                                   : mode === "colour" ? "One colour" : mode === "glow" ? "One colour · glowing on the grid" : "Tap something below to show it"
 
     function everText(s) { return s < 60 ? s + " s" : s < 3600 ? (s / 60) + " min" : (s / 3600) + " h" }
 
@@ -436,6 +454,8 @@ Item {
         Text { anchors.verticalCenter: parent.verticalCenter; text: parent.label; color: "white"; font.pixelSize: 22; font.family: Theme.face; renderType: Text.QtRendering }
         Row { id: slot; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 10 }
     }
+    // the screen's own display type: Doto's dot-matrix letters, like the display's (assets/fonts, OFL)
+    component Dots: Serif { font.family: "Doto Black"; font.weight: Font.Normal; tracking: 0 }
     component Note: Mono { size: 12; color: Theme.w42; wrapMode: Text.WordWrap; lineHeight: 1.6; elide: Text.ElideNone }
 
     // ---------------------------------------------------------------- the top bar: brightness, on / off
@@ -458,8 +478,7 @@ Item {
             Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 9; height: 9; radius: 5; color: pv.linked ? "#ffbe7a" : "transparent"; border.width: pv.linked ? 0 : 1.5; border.color: Theme.w62 }
             Mono { text: pv.linked && pv.on ? "On the pixel display" : "Pixel display"; color: Theme.w62 }
         }
-        Serif {                                       // (in dot-matrix letters: Doto, from assets/fonts)
-            font.family: "Doto Black"; font.weight: Font.Normal; tracking: 0
+        Dots {                                        // (in dot-matrix letters: Doto, from assets/fonts)
             y: 44; width: parent.width; text: pv.title
             font.pixelSize: 128; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 72
             color: pv.linked && pv.on ? "white" : Qt.rgba(1, 1, 1, 0.5)
@@ -485,12 +504,16 @@ Item {
         Row { spacing: 10; Repeater { model: pv.tabs; Chip { text: modelData[1]; warm: pv.tab === modelData[0]; onTapped: pv.tab = modelData[0] } } }
         Row {
             anchors.right: parent.right; spacing: 10; visible: pv.tab === "timers"
-            Mono { anchors.verticalCenter: parent.verticalCenter; rightPadding: 8; color: Theme.w62; text: "Drawn" }
-            Repeater { model: [["minimal", "Minimal"], ["builtin", "Built-in"]]; Chip { text: modelData[1]; warm: pv.timerStyle === modelData[0]; onTapped: { if (pv.timing) pv.tmStop(); pixel.choose("timerStyle", modelData[0]) } } }
+            Repeater { model: [["grid", "Grid"], ["minimal", "Minimal"], ["builtin", "Built-in"]]; Chip { text: modelData[1]; warm: pv.timerStyle === modelData[0]; onTapped: { if (pv.timing) pv.tmStop(); pixel.choose("timerStyle", modelData[0]) } } }
+        }
+        Row {
+            anchors.right: parent.right; spacing: 10; visible: pv.tab === "art"
+            Mono { anchors.verticalCenter: parent.verticalCenter; rightPadding: 8; color: Theme.w62; text: "Look" }
+            Repeater { model: [[true, "Grid"], [false, "Full"]]; Chip { text: modelData[1]; warm: pv.artGrid === modelData[0]; onTapped: { pixel.choose("artGrid", modelData[0]); if (pv.mode === "art") pv.showArt(pv.art) } } }
         }
         Mono {
             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; color: Theme.w42
-            visible: pv.tab === "clock" || pv.tab === "art" || pv.tab === "light" || pv.tab === "library" || pv.tab === "face"
+            visible: pv.tab === "clock" || pv.tab === "light" || pv.tab === "library" || pv.tab === "face"
             text: pv.tab === "face" ? "Tick the ones to use"
                   : pv.linked ? "Tap one to show it" : "Choices are kept and shown once it's connected"
         }
@@ -552,7 +575,7 @@ Item {
                     model: Pix.ART.slice(pv.artPage * 16, pv.artPage * 16 + 16)
                     Tile {
                         side: 92
-                        label: modelData[1]; px: Pix.artFrame(modelData[0], 0.3, pv.col(pv.artCol))
+                        label: modelData[1]; px: pv.artPx(modelData[0], 0.3, pv.col(pv.artCol))
                         picked: pv.mode === "art" && pv.art === modelData[0]
                         onTapped: { pixel.choose("art", modelData[0]); pv.showArt(modelData[0]) }
                     }
@@ -613,8 +636,9 @@ Item {
         Item {
             x: 700; width: 580; height: parent.height
             Mono { text: "One colour"; color: Theme.w62 }
-            Swatches { y: 36; width: 600; cols: pv.pal; pick: pv.mode === "colour" ? pv.solidCol : -1; onChose: (i) => { pixel.choose("solidCol", i); pixel.colour("One colour") } }
-            Note { y: 112; width: 520; text: "Fills the whole display with it." }
+            Swatches { y: 36; width: 600; cols: pv.pal; pick: pv.mode === "colour" || pv.mode === "glow" ? pv.solidCol : -1; onChose: (i) => { pixel.choose("solidCol", i); pv.showColour() } }
+            Line { y: 100; width: 520; label: "Glow on the grid"; Toggle { on: pv.glow; onTapped: { pixel.choose("glow", !pv.glow); if (pv.mode === "colour" || pv.mode === "glow") pv.showColour() } } }
+            Note { y: 160; width: 520; text: pv.glow ? "Every second dot in the colour, a slow glow passing over." : "Fills the whole display with it." }
         }
     }
     // ---- Timers: countdown, stopwatch or scoreboard — one at a time, as only one can be on the display
@@ -625,7 +649,7 @@ Item {
         Item {
             y: 84; width: parent.width; height: 200; visible: pv.tool === "cd"
             readonly property bool mine: pv.timing && pv.timerKind === "cd"
-            Serif { text: Pix.mmss(parent.mine && pv.tm ? pv.tmSecs : pv.cdSet).join(":"); font.pixelSize: 124; color: parent.mine ? Theme.timer2 : "white" }
+            Dots { text: Pix.mmss(parent.mine && pv.tm ? pv.tmSecs : pv.cdSet).join(":"); font.pixelSize: 124; color: parent.mine ? Theme.timer2 : "white" }
             Column {
                 x: 430; y: 6; spacing: 18
                 opacity: parent.mine ? 0.35 : 1; enabled: !parent.mine
@@ -651,7 +675,7 @@ Item {
         Item {
             y: 84; width: parent.width; height: 200; visible: pv.tool === "sw"
             readonly property bool mine: pv.timing && pv.timerKind === "sw"
-            Serif { text: Pix.mmss(parent.mine && pv.tm ? pv.tmSecs : 0).join(":"); font.pixelSize: 124; color: parent.mine ? Theme.timer2 : Qt.rgba(1, 1, 1, 0.45) }
+            Dots { text: Pix.mmss(parent.mine && pv.tm ? pv.tmSecs : 0).join(":"); font.pixelSize: 124; color: parent.mine ? Theme.timer2 : Qt.rgba(1, 1, 1, 0.45) }
             Row {
                 anchors.right: parent.right; y: 6; spacing: 10
                 Chip { solid: true; visible: !parent.parent.mine; text: "Start"; onTapped: pv.tmStart("sw") }
@@ -662,9 +686,9 @@ Item {
         Item {
             y: 84; width: parent.width; height: 200; visible: pv.tool === "score"
             readonly property bool mine: pv.timing && pv.timerKind === "score"
-            Serif { x: 0; width: 180; horizontalAlignment: Text.AlignHCenter; text: pv.scoreA; font.pixelSize: 124 }
+            Dots { x: 0; width: 180; horizontalAlignment: Text.AlignHCenter; text: pv.scoreA; font.pixelSize: 124 }
             Rectangle { x: 239; y: 16; width: 1; height: 92; color: Qt.rgba(1, 1, 1, 0.25) }
-            Serif { x: 300; width: 180; horizontalAlignment: Text.AlignHCenter; text: pv.scoreB; font.pixelSize: 124 }
+            Dots { x: 300; width: 180; horizontalAlignment: Text.AlignHCenter; text: pv.scoreB; font.pixelSize: 124 }
             Row { x: 37; y: 148; spacing: 8; Chip { text: "−"; padX: 17; onTapped: pv.scoreSet(pv.scoreA - 1, pv.scoreB) } Chip { text: "+"; padX: 17; onTapped: pv.scoreSet(pv.scoreA + 1, pv.scoreB) } }
             Row { x: 337; y: 148; spacing: 8; Chip { text: "−"; padX: 17; onTapped: pv.scoreSet(pv.scoreA, pv.scoreB - 1) } Chip { text: "+"; padX: 17; onTapped: pv.scoreSet(pv.scoreA, pv.scoreB + 1) } }
             Row {
@@ -696,9 +720,9 @@ Item {
         Column {
             x: 800; width: 480; spacing: 18
             Line { label: "Speed"; Step { value: pv.textSpeed; onLess: pv.textSet("textSpeed", Math.max(1, pv.textSpeed - 1)); onMore: pv.textSet("textSpeed", Math.min(10, pv.textSpeed + 1)) } }
-            Line { label: "Size"; Step { value: pv.textSize + "%"; onLess: pv.textSet("textSize", Math.max(30, pv.textSize - 5)); onMore: pv.textSet("textSize", Math.min(90, pv.textSize + 5)) } }
-            Line { label: "Typeface"; Repeater { model: [["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"]]; Chip { text: modelData[1]; warm: pv.textFont === modelData[0]; onTapped: pv.textSet("textFont", modelData[0]) } } }
-            Line { label: "Look"; Repeater { model: [["crisp", "Crisp"], ["soft", "Smooth"]]; Chip { text: modelData[1]; warm: pv.textLook === modelData[0]; onTapped: pv.textSet("textLook", modelData[0]) } } }
+            Line { label: "Size"; visible: pv.textFont !== "grid"; Step { value: pv.textSize + "%"; onLess: pv.textSet("textSize", Math.max(30, pv.textSize - 5)); onMore: pv.textSet("textSize", Math.min(90, pv.textSize + 5)) } }
+            Line { label: "Typeface"; Repeater { model: [["grid", "Grid"], ["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"]]; Chip { text: modelData[1]; warm: pv.textFont === modelData[0]; onTapped: pv.textSet("textFont", modelData[0]) } } }
+            Line { label: "Look"; visible: pv.textFont !== "grid"; Repeater { model: [["crisp", "Crisp"], ["soft", "Smooth"]]; Chip { text: modelData[1]; warm: pv.textLook === modelData[0]; onTapped: pv.textSet("textLook", modelData[0]) } } }
         }
     }
     function textSet(key, value) { pixel.choose(key, value); if (mode === "text") showText() }
@@ -872,7 +896,7 @@ Item {
         id: tuning
         paneY: 520
         onClose: open = false
-        Serif { x: 36; y: 30; font.pixelSize: 44; text: "Fine tune" }
+        Dots { x: 36; y: 30; font.pixelSize: 44; text: "Fine tune" }
         Chip { x: 1280 - 36 - width; y: 30; solid: true; text: "Done"; onTapped: tuning.open = false }
         component Dial: Line {
             property string k: ""
@@ -911,7 +935,7 @@ Item {
         onClose: open = false
         function ask() { box.text = pv.text; open = true; box.forceActiveFocus() }
         function done() { pixel.choose("text", box.text.trim() === "" ? "Hello" : box.text); open = false; pv.showText() }
-        Serif { x: 36; y: 36; font.pixelSize: 56; text: "Message" }
+        Dots { x: 36; y: 36; font.pixelSize: 56; text: "Message" }
         TextField {
             id: box
             property string enterLabel: "Show"

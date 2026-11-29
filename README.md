@@ -129,7 +129,7 @@ what's sent to it and takes one connection at a time, so Room holds the link all
 it connects when the display is seen, sets its clock, and reconnects by itself. `[pixel]` lines in the log say what
 the link is doing: `journalctl --user -u room | grep '\[pixel\]'`.
 
-- **Clock:** 15 faces, all drawn by Room and sent again each minute (each second with the seconds dot), whatever
+- **Clock:** 7 faces, all drawn by Room and sent again each minute (each second with the seconds dot), whatever
   screen Room is on. Only the first still in a run is preceded by the picture-mode command, so the display doesn't
   blank between frames.
 - **Art:** 24 loops of 48 frames, sent once; the display plays them by itself.

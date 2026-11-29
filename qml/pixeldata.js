@@ -6,7 +6,7 @@ function blank() { var p = new Uint8ClampedArray(N * N * 4); for (var i = 3; i <
 function hex(c) { return [1, 3, 5].map(function (i) { return parseInt(c.substr(i, 2), 16); }); }
 var palette = ["#ffffff", "#ff4d2e", "#ff9f1c", "#ffd23f", "#3ddc84", "#2ec4ff", "#3a5bff", "#9b5de5", "#ff5ea8", "#8a8f93", "#000000"];
 var DIGITS = { 0: "111101101101111", 1: "010110010010111", 2: "111001111100111", 3: "111001111001111", 4: "101101111001001", 5: "111100111001111", 6: "111100111101111", 7: "111001001001001", 8: "111101111101111", 9: "111101111001111", ":": "000010000010000" };
-var FACES = [["stack", "Stack"], ["tiny", "Tiny"], ["corner", "Corner"], ["diagonal", "Diagonal"], ["ring", "Ring"], ["orbit", "Orbit"], ["dots", "Dots"], ["dial", "Dial"], ["modular", "Modular"], ["moons", "Moons"], ["grid", "Grid"], ["comet", "Comet"], ["binary", "Binary"], ["edge", "Edge"], ["arc", "Arc"]];
+var FACES = [["stack", "Stack"], ["tiny", "Tiny"], ["corner", "Corner"], ["orbit", "Orbit"], ["dots", "Dots"], ["moons", "Moons"], ["grid", "Grid"]];
 var FACE_NAMES = {}; FACES.forEach(function (f) { FACE_NAMES[f[0]] = f[1]; });
 var shade = (c, k) => c.map(v => Math.round(v * k));
 var TAU = Math.PI * 2, frac = v => v - Math.floor(v), rnd1 = n => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -28,7 +28,7 @@ function edgeDot(put, sec, col) {
 function clockFrame(face, d, o) {
   if (NEWFACES[face]) {                           // the faces added on the Surface (below)
     var q = blank(); NEWFACES[face](q, d, o);
-    if (o.secs && face !== "edge") edgeDot(pen(q).put, d.getSeconds(), o.col);     // (Edge's own dot walks the edge)
+    if (o.secs) edgeDot(pen(q).put, d.getSeconds(), o.col);
     return q;
   }
   const p = blank(), col = o.col, mid2 = shade(col, 0.6), dim = shade(col, 0.3), faint = shade(col, 0.14), { put, at, word, stroke } = pen(p);
@@ -47,15 +47,6 @@ function clockFrame(face, d, o) {
     const s = Math.max(1, Math.floor(N / 24)), e = Math.max(1, N >> 4);
     at(flat, e + 1, N - e - 1 - 5 * s, s, col);
     put(N - e - 2, e + 1, col);
-  } else if (face === "diagonal") {
-    const s = Math.max(1, Math.floor((N - 4) / 14)), e = Math.max(1, (N - 14 * s) >> 2);
-    at(hh, e, e, s, col); at(mm, N - e - 7 * s, N - e - 5 * s, s, mid2);
-    stroke(N - e - 2, e + 1, N - e - 2 - 2 * s, e + 1 + 2 * s, faint); stroke(e + 1 + 2 * s, N - e - 2 - 2 * s, e + 1, N - e - 2, faint);
-  } else if (face === "ring") {
-    const R = N / 2 - 1.5;
-    for (let k = 0; k < 12; k++) put(...polar(k * Math.PI / 6, R), k % 3 ? dim : col);
-    stroke(c0, c0, ...polar(m * Math.PI / 30, R * 0.8), mid2);
-    stroke(c0, c0, ...polar(((d.getHours() % 12) + m / 60) * Math.PI / 6, R * 0.5), col);
   } else if (face === "orbit") {
     const R = N / 2 - 2, s = Math.max(1, Math.floor(N / 20));
     for (let k = 0; k < 12; k++) put(...polar(k * Math.PI / 6, R), faint);
@@ -67,26 +58,10 @@ function clockFrame(face, d, o) {
     const top = Math.max(1, (N - (5 * s + 2 * s + 1 + 5 * pitch + size)) >> 1), gy = top + 5 * s + 2 * s + 1;
     word(hh, top, s, col);
     for (let k = 0; k < 60; k++) for (let a = 0; a < size; a++) for (let q = 0; q < size; q++) put(gx + (k % 10) * pitch + q, gy + Math.floor(k / 10) * pitch + a, k < m ? col : faint);
-  } else if (face === "dial") {                  // tick marks, a heavy hour hand, a fine minute hand
-    const R = N / 2 - 1, wide = N >= 32 ? 1 : 0;
-    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, len = (k % 3 ? 0.1 : 0.2) * R + 1; stroke(...polar(a, R), ...polar(a, R - len), k % 3 ? dim : col); }
-    const ah = ((d.getHours() % 12) + m / 60) * Math.PI / 6, am = m * Math.PI / 30;
-    for (let w = 0; w <= wide; w++) stroke(c0 + Math.cos(ah) * w, c0 + Math.sin(ah) * w, ...polar(ah, R * 0.5).map((v, i) => v + (i ? Math.sin(ah) : Math.cos(ah)) * w), col);
-    stroke(c0, c0, ...polar(am, R * 0.82), mid2);
-    if (secs) stroke(c0, c0, ...polar(d.getSeconds() * Math.PI / 30, R * 0.9), ACCENT);
-    put(c0 - 0.5, c0 - 0.5, ACCENT); put(c0 + 0.5, c0 - 0.5, ACCENT); put(c0 - 0.5, c0 + 0.5, ACCENT); put(c0 + 0.5, c0 + 0.5, ACCENT);
-  } else {                                       // modular: time, weekday, date and two progress bars
-    const u = N / 32, s = Math.max(1, Math.floor(u)), s2 = N >= 32 ? 2 * s : s, P = v => Math.round(v * u), today = (d.getDay() + 6) % 7;
-    at(flat, P(2), P(2), s, col);
-    for (let i = 0; i < 7; i++) for (let q = 0; q < s; q++) for (let w = 0; w < s; w++) put(P(2) + i * P(4) + w, P(11) + q, i === today ? ACCENT : i < today ? dim : faint);
-    const dy = N >= 32 ? P(17) : P(15); at(String(d.getDate()).padStart(2, "0"), P(2), dy, s2, mid2);
-    const bx = P(2) + 7 * s2 + P(3), bw = N - P(2) - bx, bars = [[(d.getHours() * 60 + m) / 1440, dy], [m / 60, dy + 5 * s2 - 2 * s]];
-    for (const [part, by] of bars) for (let x = 0; x < bw; x++) for (let q = 0; q < 2 * s; q++) put(bx + x, by + q, x < Math.round(part * bw) ? col : faint);
   }
   if (o.secs) {                 // one dot that goes round once a minute
     const sec = d.getSeconds();
-    if (face === "ring" || face === "orbit") put(...polar(sec * Math.PI / 30, N / 2 - (face === "ring" ? 1.5 : 2)), face === "ring" ? col : mid2);
-    else if (face === "dial") { /* it has a seconds hand */ }
+    if (face === "orbit") put(...polar(sec * Math.PI / 30, N / 2 - 2), mid2);
     else edgeDot(put, sec, col);
   }
   return p;
@@ -206,39 +181,6 @@ var NEWFACES = {
     var write = function (str, y0, c) { for (var n = 0; n < 2; n++) { var gl = DIGITS[str[n]]; for (var r = 0; r < 5; r++) for (var k = 0; k < 3; k++) if (gl[r * 3 + k] === "1") w.put(10 + n * 8 + k * 2, y0 + r * 2, c); } };
     write(two(h), 6, col); write(two(d.getMinutes()), 18, shade(col, 0.6));
   },
-  comet: function (p, d, o) {              // Orbit with a tail: the minute's dot drags a quarter-hour of light
-    var w = pen(p), c0 = (N - 1) / 2, col = o.col, m = d.getMinutes(), h = d.getHours(), k; if (!o.h24) h = h % 12 || 12;
-    var polar = function (a, r) { return [c0 + Math.sin(a) * r, c0 - Math.cos(a) * r]; };
-    for (k = 0; k < 12; k++) w.put.apply(null, polar(k * Math.PI / 6, 14).concat([shade(col, 0.12)]));
-    for (k = 15; k >= 1; k--) w.put.apply(null, polar((m - k) * Math.PI / 30, 14).concat([shade(col, 0.08 + 0.5 * Math.pow(1 - k / 16, 2))]));
-    var q = polar(m * Math.PI / 30, 14); for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) if (Math.abs(a) + Math.abs(b) <= 1) w.put(q[0] + a, q[1] + b, col);
-    w.word((h < 10 ? "0" : "") + h, 11, 2, col);
-  },
-  binary: function (p, d, o) {             // four columns of dots: each digit of the time in binary (8 · 4 · 2 · 1, top to bottom)
-    var w = pen(p), col = o.col, h = d.getHours(), m = d.getMinutes(); if (!o.h24) h = h % 12 || 12;
-    var ds = [Math.floor(h / 10), h % 10, Math.floor(m / 10), m % 10];
-    for (var c = 0; c < 4; c++) for (var r = 0; r < 4; r++) {
-      var on = (ds[c] >> (3 - r)) & 1, x0 = 5 + c * 6 + (c > 1 ? 2 : 0), y0 = 6 + r * 6, cc = on ? (c < 2 ? col : shade(col, 0.6)) : shade(col, 0.2);
-      w.put(x0, y0, cc); w.put(x0 + 1, y0, cc); w.put(x0, y0 + 1, cc); w.put(x0 + 1, y0 + 1, cc);
-    }
-  },
-  edge: function (p, d, o) {               // the minute walks the display's edge once an hour; the hour sits in the middle
-    var w = pen(p), col = o.col, m = d.getMinutes(), h = d.getHours(), e = N - 3, k; if (!o.h24) h = h % 12 || 12;
-    var at = function (s) { s = ((Math.round(s) % (4 * e)) + 4 * e) % (4 * e); var side = Math.floor(s / e), r = s % e;
-      return side === 0 ? [1 + r, 1] : side === 1 ? [1 + e, 1 + r] : side === 2 ? [1 + e - r, 1 + e] : [1, 1 + e - r]; };
-    var head = m / 60 * 4 * e + e / 2;
-    for (k = 0; k < 4; k++) w.put.apply(null, at(k * e + e / 2).concat([shade(col, 0.14)]));
-    for (k = 18; k >= 1; k--) w.put.apply(null, at(head - k).concat([shade(col, 0.06 + 0.45 * Math.pow(1 - k / 19, 2))]));
-    var q = at(head); w.put(q[0], q[1], col);
-    w.word((h < 10 ? "0" : "") + h, 8, 2, col); w.word((m < 10 ? "0" : "") + m, 20, 1, shade(col, 0.55));
-  },
-  arc: function (p, d, o) {                // one thin ring that fills with the hour's minutes; the hour inside it
-    var w = pen(p), c0 = (N - 1) / 2, col = o.col, m = d.getMinutes(), h = d.getHours(); if (!o.h24) h = h % 12 || 12;
-    for (var k = 0; k < 120; k++) { var a = k * Math.PI / 60, lit = k / 2 <= m;
-      w.put(c0 + Math.sin(a) * 14, c0 - Math.cos(a) * 14, lit ? shade(col, 0.45) : shade(col, 0.1)); }
-    var q = [c0 + Math.sin(m * Math.PI / 30) * 14, c0 - Math.cos(m * Math.PI / 30) * 14]; w.put(q[0], q[1], col);
-    w.word((h < 10 ? "0" : "") + h, 11, 2, col);
-  }
 };
 
 // ---- the assistant's faces: up on the display from the moment it hears "Alexa" until it's done. Drawn here like

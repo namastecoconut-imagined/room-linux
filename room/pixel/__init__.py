@@ -31,7 +31,8 @@ CHOICES = {"face": "orbit", "clockCol": 0, "h24": True, "secs": False, "art": "l
 DRAWN = {"drawn:" + k: n for k, n in (("look", "Look"), ("talk", "Talk"), ("wink", "Wink"), ("nod", "Nod"), ("happy", "Happy"),
                                        ("smile", "Smile"), ("listen", "Listen"), ("think", "Think"), ("hi", "Hi"))}
 DRAWN_MS = 70
-GONE = ("classic", "rings", "jumbo", "outline", "solar")       # clock faces taken out (27 Nov)
+GONE = ("classic", "rings", "jumbo", "outline", "solar",       # clock faces taken out (27 Nov)
+        "modular", "comet", "binary", "edge", "arc", "dial", "ring", "diagonal")       # (29 Nov)
 PICTURES = (".gif", ".png", ".jpg", ".jpeg", ".webp", ".bmp")
 MAX_FRAMES = 300
 

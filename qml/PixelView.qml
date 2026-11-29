@@ -491,7 +491,7 @@ Item {
         }
     }
 
-    // ---- Clock: fifteen faces, colour, 24-hour, seconds
+    // ---- Clock: the faces, colour, 24-hour, seconds
     Rise {
         order: 3; visible: pv.tab === "clock" && !pv.sheetOpen
         x: 44; y: 592; width: 1280; height: 290

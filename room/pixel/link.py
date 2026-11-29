@@ -47,6 +47,7 @@ class Link(QObject):
         self._jobs = []           # ("cmd", bytes) · ("part", bytes, generation)
         self._busy = None         # the packets of the job going out now
         self._gen = 0
+        self._going = -1                    # the picture whose parts have started going
         self._tries = 0
         self._retry = QTimer(self); self._retry.setSingleShot(True); self._retry.timeout.connect(self._seek)
         self._watch = QTimer(self); self._watch.setSingleShot(True); self._watch.timeout.connect(self._stalled)
@@ -229,14 +230,20 @@ class Link(QObject):
         if self.state != "on":
             return
         self._gen += 1
-        self._jobs = [j for j in self._jobs if j[0] == "cmd"]
+        # a picture already on its way is let finish (cut off half sent, the display waited for the rest and took
+        # nothing else: the assistant's face stayed up); one only waiting to go is dropped
+        self._jobs = [j for j in self._jobs if j[0] == "cmd" or j[2] == self._going]
         if kind == "png" and fresh:
             self._jobs.append(("cmd", proto.image_mode()))
         parts = proto.png_payloads(data) if kind == "png" else proto.gif_payloads(data)
-        self.sent, self.total = 0, sum(len(p) for p in parts)
+        self.sent, self.total = 0, sum(len(p) for p in parts) + sum(len(j[1]) for j in self._jobs if j[0] == "part")
         self._jobs += [("part", p, self._gen) for p in parts]
         self.changed.emit()
         self._pump()
+
+    def idle(self):
+        """Nothing waiting or on its way."""
+        return not self._jobs and self._busy is None and not self._ack.isActive()
 
     def _pump(self):
         if self._busy is not None or self._ack.isActive() or self._svc is None:
@@ -248,6 +255,8 @@ class Link(QObject):
             return
         job = self._jobs.pop(0)
         data = job[1]
+        if job[0] == "part":
+            self._going = job[2]
         self._busy = {"packets": [data[i:i + self.packet] for i in range(0, len(data), self.packet)], "part": job[0] == "part"}
         self._write()
 

@@ -453,7 +453,8 @@ Item {
             Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 9; height: 9; radius: 5; color: pv.linked ? "#ffbe7a" : "transparent"; border.width: pv.linked ? 0 : 1.5; border.color: Theme.w62 }
             Mono { text: pv.linked && pv.on ? "On the pixel display" : "Pixel display"; color: Theme.w62 }
         }
-        Serif {
+        Serif {                                       // (in dot-matrix letters: Doto, from assets/fonts)
+            font.family: "Doto Black"; font.weight: Font.Normal; tracking: 0
             y: 44; width: parent.width; text: pv.title
             font.pixelSize: 128; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 72
             color: pv.linked && pv.on ? "white" : Qt.rgba(1, 1, 1, 0.5)

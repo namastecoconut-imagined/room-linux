@@ -271,6 +271,7 @@ Item {
     }
     Field {
         id: bg
+        active: !pxBack.covers                         // (the Pixel screen's own ground is over it)
         soft: sc.waking
         cover: sc.field
         mode: sc.rV ? "room" : sc.wV ? "weather" : sc.m ? "music" : "idle"
@@ -287,6 +288,13 @@ Item {
         external: sc.sV && sc.musicFace && words.opacity > 0.002      // music standby: in step with the words (30 a second)
         glassRect: card.opacity > 0.01 ? Qt.rect(card.x, card.y, card.width, card.height) : Qt.rect(0, 0, 0, 0)
         glassA: card.opacity
+    }
+    PixelBackdrop {
+        id: pxBack
+        x: -40; y: -40; width: parent.width + 80; height: parent.height + 80
+        running: sc.pxV
+        opacity: sc.pxV ? 1 : 0; visible: opacity > 0.01
+        Behavior on opacity { NumberAnimation { duration: Theme.fadeMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.ease } }
     }
 
     // ================================================================= standby scenes (HANDOFF.md, tools/scenes)

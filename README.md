@@ -141,11 +141,14 @@ the link is doing: `journalctl --user -u room | grep '\[pixel\]'`.
   Mac (`scp picture.gif namastecoconut@fedora.local:.local/state/room/pixel-library/`). Tap one to show it; tick
   some and start a slideshow (it carries on after a restart).
 - **Assistant face:** what goes up on the display from the moment the assistant hears "Alexa" until it's done —
-  any Library picture (and faces Room draws, in a colour you pick, once there are some). Ticked ones take turns,
-  or come up at random.
+  9 faces Room draws in the Grid clock face's style (Look, Talk, Wink, Nod, Happy, Smile, Listen, Think, Hi; in a
+  colour you pick) and any Library picture. Ticked ones take turns, or come up at random.
 - **Setup:** night dimming (the display dims itself between two times); picture tuning (presets, or value by value —
   what's showing is sent again with each change); flip 180°; a connection check; and Release display, which lets
   go of the link so the web app or the phone app can connect (Take it back to return).
+- The screen has a look of its own: black, with a lattice of dots like the display's unlit LEDs, lit warm around
+  the display and slowly moving (`shaders/pixelbg.frag`, in `qml/PixelBackdrop.qml`; Room's usual background stops
+  while it's up), and the title in dot-matrix letters (Doto, `assets/fonts/`, SIL Open Font License).
 - Brightness and on / off are in the screen's top bar. What's showing and every choice are kept in
   `~/.local/state/room/pixel.json`, so the display comes back the same after a restart or a power cut.
 - The pictures are drawn in `qml/pixeldata.js` (from pixelcontrol.html, the web app this was ported from), and

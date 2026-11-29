@@ -28,7 +28,8 @@ CHOICES = {"face": "orbit", "clockCol": 0, "h24": True, "secs": False, "art": "l
            "tune": dict(proto.TUNE), "flip": False, "eco": {"on": False, "start": 22 * 60, "end": 7 * 60, "light": 10}, "held": True}
 # the assistant's faces Room draws (qml/pixeldata.js, ASSIST) — they're chosen alongside Library pictures, as
 # "drawn:<id>"; the screen draws the frames and hands them over (drawnFace) and they're made into a GIF here
-DRAWN = {"drawn:" + k: n for k, n in ()}
+DRAWN = {"drawn:" + k: n for k, n in (("look", "Look"), ("talk", "Talk"), ("wink", "Wink"), ("nod", "Nod"), ("happy", "Happy"),
+                                       ("smile", "Smile"), ("listen", "Listen"), ("think", "Think"), ("hi", "Hi"))}
 DRAWN_MS = 70
 GONE = ("classic", "rings", "jumbo", "outline", "solar")       # clock faces taken out (27 Nov)
 PICTURES = (".gif", ".png", ".jpg", ".jpeg", ".webp", ".bmp")
@@ -76,9 +77,9 @@ class Pixel(QObject):
                 self.mode, self.label = "effect", "Gradient sweep"
             if "face" in scr:
                 self.items = [{"id": n + ".gif", "name": n.capitalize(), "url": "", "sample": i} for i, n in enumerate(["heart", "comet", "snow"])]
-                self.sel.update(faces=["heart.gif"], faceCol=2)
+                self.sel.update(faces=["drawn:look", "drawn:talk", "heart.gif"], faceCol=2)
                 if "up" in scr:
-                    self.over = {"kind": "face", "label": "Heart", "item": "heart.gif"}
+                    self.over = {"kind": "face", "label": "Talk", "item": "drawn:talk"}
             if "library" in scr or "setup" in scr:
                 self.items = [{"id": n + ".gif", "name": n.capitalize(), "url": "", "sample": i} for i, n in enumerate(["ripple", "heart", "tunnel", "comet", "snow"])]
                 self.sel.update(slides=["ripple.gif", "tunnel.gif"], faces=["heart.gif"], item="heart.gif")

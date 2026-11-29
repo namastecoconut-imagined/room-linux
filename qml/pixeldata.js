@@ -243,8 +243,74 @@ var NEWFACES = {
 
 // ---- the assistant's faces: up on the display from the moment it hears "Alexa" until it's done. Drawn here like
 // the art loops, in one colour, ASSIST_FRAMES frames to a loop; each is function (p, t, col), t going 0 → 1.
-// (the first eight — Blink, Cat, Orb, Talk, Wave, Owl, Visor, Dots — were taken out on 29 Nov)
+// They're in the Grid clock face's language: its faint lattice (every 4th dot), shapes written on every 2nd dot,
+// two tones (full and 0.6). (The first eight, drawn freely, were taken out on 29 Nov: they didn't suit the display.)
+function gridLat(put, col) { for (var y = 2; y < N; y += 4) for (var x = 2; x < N; x += 4) put(x, y, shade(col, 0.2)); }
+function gridBlock(put, x0, y0, w, h, c) { for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) put(x0 + i * 2, y0 + j * 2, c); }
+var gridBlink = function (t, at) { var d = Math.abs(frac(t - at + 0.5) - 0.5); return d < 0.03 ? 2 : d < 0.06 ? 1 : 0; };
+var GRIDGLYPH = { H: "101101111101101", I: "111010010010111" };
 var ASSIST = [
+["look", "Look", function (p, t, col) {             // two eyes written on the lattice, glancing and blinking
+  var put = pen(p).put; gridLat(put, col);
+  var g = Math.round(Math.sin(TAU * t) * 1.2) * 2, b = gridBlink(t, 0.55);
+  [8, 18].forEach(function (x0) {
+    if (b === 2) gridBlock(put, x0 + g, 14, 3, 1, col);
+    else if (b === 1) gridBlock(put, x0 + g, 12, 3, 3, col);
+    else { gridBlock(put, x0 + g, 10, 3, 3, col); gridBlock(put, x0 + g, 16, 3, 2, shade(col, 0.6)); }
+  });
+}],
+["talk", "Talk", function (p, t, col) {             // eyes in full, a mouth in the second tone, moving as it speaks
+  var put = pen(p).put; gridLat(put, col);
+  var b = gridBlink(t, 0.8);
+  gridBlock(put, 8, b ? 10 : 8, 3, b ? 1 : 2, col); gridBlock(put, 18, b ? 10 : 8, 3, b ? 1 : 2, col);
+  var h = 1 + Math.round(3 * Math.abs(Math.sin(TAU * t * 2.5)));
+  gridBlock(put, 10, 21 - (h - 1), 7, h, shade(col, 0.6));
+}],
+["wink", "Wink", function (p, t, col) {             // Look's eyes; one winks
+  var put = pen(p).put; gridLat(put, col);
+  var w = frac(t) > 0.45 && frac(t) < 0.7;
+  gridBlock(put, 8, 10, 3, 3, col); gridBlock(put, 8, 16, 3, 2, shade(col, 0.6));
+  if (w) gridBlock(put, 18, 14, 3, 1, col); else { gridBlock(put, 18, 10, 3, 3, col); gridBlock(put, 18, 16, 3, 2, shade(col, 0.6)); }
+}],
+["nod", "Nod", function (p, t, col) {               // eyes nodding yes, the lattice keeping still behind them
+  var put = pen(p).put; gridLat(put, col);
+  var d = Math.round(Math.max(0, Math.sin(TAU * t * 2))) * 2;
+  [8, 18].forEach(function (x0) { gridBlock(put, x0, 10 + d, 3, 3, col); gridBlock(put, x0, 16 + d, 3, 1, shade(col, 0.6)); });
+}],
+["happy", "Happy", function (p, t, col) {           // ^ ^ eyes, bobbing
+  var put = pen(p).put; gridLat(put, col);
+  var b = Math.round(Math.max(0, Math.sin(TAU * t * 2))) * 2;
+  [6, 18].forEach(function (x0) {
+    [[0, 4], [2, 2], [4, 0], [6, 2], [8, 4]].forEach(function (q, i) { put(x0 + q[0], 12 + q[1] - b, i === 2 ? col : i % 4 === 0 ? shade(col, 0.6) : col); });
+  });
+  for (var i = 0; i < 4; i++) put(13 + i * 2, 22 - b, shade(col, 0.6));
+}],
+["smile", "Smile", function (p, t, col) {           // eyes, and a smile in the second tone that widens
+  var put = pen(p).put; gridLat(put, col);
+  var b = gridBlink(t, 0.7);
+  [8, 18].forEach(function (x0) { if (b) gridBlock(put, x0, 12, 3, 1, col); else gridBlock(put, x0, 8, 3, 3, col); });
+  var k = 1 + Math.round(0.5 + 0.5 * Math.sin(TAU * t));
+  for (var x = 0; x <= 12; x += 2) put(10 + x, 20 + 2 * Math.round(k * Math.sin(Math.PI * x / 12)), shade(col, 0.6));
+}],
+["listen", "Listen", function (p, t, col) {         // small eyes, sound coming in from both sides
+  var put = pen(p).put; gridLat(put, col);
+  gridBlock(put, 12, 12, 1, 3, col); gridBlock(put, 20, 12, 1, 3, col);
+  for (var k = 0; k < 2; k++) { var r = frac(t + k / 2), lx = 2 + 2 * Math.round(r * 3), v = shade(col, 0.2 + 0.8 * Math.sin(Math.PI * r));
+    [[2, 0], [0, 2], [0, 4], [0, 6], [2, 8]].forEach(function (q) { put(lx + q[0], 10 + q[1], v); put(32 - lx - q[0], 10 + q[1], v); }); }
+}],
+["think", "Think", function (p, t, col) {           // looking up and away, three dots rising
+  var put = pen(p).put; gridLat(put, col);
+  [6, 16].forEach(function (x0) { gridBlock(put, x0, 14, 3, 3, shade(col, 0.6)); put(x0 + 4, 14, col); });
+  for (var i = 0; i < 3; i++) { var v = Math.max(0, Math.sin(TAU * (t - i * 0.18)));
+    gridBlock(put, 20 + i * 4, 10 - i * 4, i ? 2 : 1, i ? 2 : 1, shade(col, 0.15 + 0.85 * v)); }
+}],
+["hi", "Hi", function (p, t, col) {                 // "HI" where the hours go, three dots thinking where the minutes go
+  var put = pen(p).put; gridLat(put, col);
+  ["H", "I"].forEach(function (ch, n) { var gl = GRIDGLYPH[ch];
+    for (var r = 0; r < 5; r++) for (var k = 0; k < 3; k++) if (gl[r * 3 + k] === "1") put(10 + n * 8 + k * 2, 6 + r * 2, col); });
+  for (var i = 0; i < 3; i++) { var v = Math.max(0, Math.sin(TAU * (t * 1.5 - i * 0.15)));
+    gridBlock(put, 8 + i * 6, 20, 2, 2, shade(col, 0.2 + 0.8 * v)); }
+}]
 ];
 var ASSIST_NAMES = {}, ASSIST_FRAMES = 24, ASSIST_MS = 70; ASSIST.forEach(function (a) { ASSIST_NAMES[a[0]] = a[1]; });
 function assistFrame(id, t, col) {

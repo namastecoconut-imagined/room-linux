@@ -112,6 +112,11 @@ def main():
 
     def stop_now(*_):
         try:
+            if held.get("pixel"):
+                held["pixel"].farewell()                 # the display left on its own clock (it keeps time)
+        except Exception as e:
+            print(f"[room] pixel farewell: {e!r}", flush=True)
+        try:
             if held.get("room") and held["room"].mic:
                 held["room"].mic.stop()
         finally:
@@ -156,12 +161,17 @@ def main():
         sys.exit(1)
     win = engine.rootObjects()[0]
     pixel.start()
+    held["pixel"] = pixel
     pointer = Pointer(app)  # noqa: F841
     held["room"] = room
     pointer.room = room
 
     room.start()
     code = app.exec()
+    try:
+        pixel.farewell()
+    except Exception as e:
+        print(f"[room] pixel farewell: {e!r}", flush=True)
     if room.mic:
         room.mic.stop()   # the sound-level reader goes with Room
     # and then just end. Tearing the screens and Python down piece by piece crashed (a segfault on every restart —

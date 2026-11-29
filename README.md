@@ -157,6 +157,8 @@ the link is doing: `journalctl --user -u room | grep '\[pixel\]'`.
   `~/.local/state/room/pixel.json`, so the display comes back the same after a restart or a power cut.
 - The pictures are drawn in `qml/pixeldata.js` (from pixelcontrol.html, the web app this was ported from), and
   `room/pixel/proto.py` turns them into the display's bytes — the same bytes as the web app's.
+- When Room stops (the Surface shutting down, a restart, an update) with a clock face showing, it leaves the display
+  on its own clock, which keeps time without Room; Room puts its own face back when it's running again.
 - If the screen ever stops answering: `systemctl --user kill -s USR1 room` writes where every thread is to the log
   (`journalctl --user -u room -n 80`), without stopping Room.
 - `"pixel": false` in config.json: no link at all (so the web app or the phone app can connect to the display).

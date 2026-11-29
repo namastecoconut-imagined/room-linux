@@ -6,7 +6,7 @@ function blank() { var p = new Uint8ClampedArray(N * N * 4); for (var i = 3; i <
 function hex(c) { return [1, 3, 5].map(function (i) { return parseInt(c.substr(i, 2), 16); }); }
 var palette = ["#ffffff", "#ff4d2e", "#ff9f1c", "#ffd23f", "#3ddc84", "#2ec4ff", "#3a5bff", "#9b5de5", "#ff5ea8", "#8a8f93", "#000000"];
 var DIGITS = { 0: "111101101101111", 1: "010110010010111", 2: "111001111100111", 3: "111001111001111", 4: "101101111001001", 5: "111100111001111", 6: "111100111101111", 7: "111001001001001", 8: "111101111101111", 9: "111101111001111", ":": "000010000010000" };
-var FACES = [["stack", "Stack"], ["tiny", "Tiny"], ["corner", "Corner"], ["orbit", "Orbit"], ["dots", "Dots"], ["moons", "Moons"], ["grid", "Grid"]];
+var FACES = [["stack", "Stack"], ["tiny", "Tiny"], ["corner", "Corner"], ["orbit", "Orbit"], ["dots", "Dots"], ["moons", "Moons"], ["grid", "Grid"], ["row", "Row"], ["fill", "Fill"], ["frame", "Frame"], ["duo", "Duo"], ["offset", "Offset"]];
 var FACE_NAMES = {}; FACES.forEach(function (f) { FACE_NAMES[f[0]] = f[1]; });
 var shade = (c, k) => c.map(v => Math.round(v * k));
 var TAU = Math.PI * 2, frac = v => v - Math.floor(v), rnd1 = n => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -28,41 +28,45 @@ function edgeDot(put, sec, col) {
 function clockFrame(face, d, o) {
   if (NEWFACES[face]) {                           // the faces added on the Surface (below)
     var q = blank(); NEWFACES[face](q, d, o);
-    if (o.secs) edgeDot(pen(q).put, d.getSeconds(), o.col);
+    if (o.secs) edgeDot(pen(q).put, d.getSeconds(), o.scol || o.col);
     return q;
   }
   const p = blank(), col = o.col, mid2 = shade(col, 0.6), dim = shade(col, 0.3), faint = shade(col, 0.14), { put, at, word, stroke } = pen(p);
   let h = d.getHours(); const m = d.getMinutes(); if (!o.h24) h = h % 12 || 12;
   const secs = o.secs, ACCENT = [215, 25, 33];
+  // two colours (o.mcol, o.scol: the minutes' and the seconds'), or each face's own tones when they aren't set
+  const MC = o.mcol, SC = o.scol;
   const hh = String(h).padStart(2, "0"), mm = String(m).padStart(2, "0"), c0 = (N - 1) / 2, flat = N >= 20 ? hh + ":" + mm : hh + mm;
   const polar = (a, r) => [c0 + Math.sin(a) * r, c0 - Math.cos(a) * r];
   if (face === "stack") {
     const s = Math.max(1, Math.floor((N - 2) / 11)), y0 = (N - 11 * s) >> 1;
-    word(hh, y0, s, col); word(mm, y0 + 6 * s, s, mid2);
+    word(hh, y0, s, col); word(mm, y0 + 6 * s, s, MC || mid2);
   } else if (face === "tiny") {
     const s = Math.max(1, Math.floor(N / 20));
-    word(flat, (N - 5 * s) >> 1, s, col);
-    const len = Math.round(m / 59 * (N - 4)); for (let x = 0; x < N - 4; x++) put(2 + x, N - 2, x < len ? col : faint);
+    const x0 = (N - pen(p).width(flat, s)) >> 1, y0 = (N - 5 * s) >> 1, hx = flat.length > 4 ? hh + ":" : hh;
+    at(hx, x0, y0, s, col); at(mm, x0 + hx.length * 4 * s, y0, s, MC || col);
+    const len = Math.round(m / 59 * (N - 4)); for (let x = 0; x < N - 4; x++) put(2 + x, N - 2, x < len ? (MC || col) : faint);
   } else if (face === "corner") {
     const s = Math.max(1, Math.floor(N / 24)), e = Math.max(1, N >> 4);
-    at(flat, e + 1, N - e - 1 - 5 * s, s, col);
+    const hx = flat.length > 4 ? hh + ":" : hh;
+    at(hx, e + 1, N - e - 1 - 5 * s, s, col); at(mm, e + 1 + hx.length * 4 * s, N - e - 1 - 5 * s, s, MC || col);
     put(N - e - 2, e + 1, col);
   } else if (face === "orbit") {
     const R = N / 2 - 2, s = Math.max(1, Math.floor(N / 20));
     for (let k = 0; k < 12; k++) put(...polar(k * Math.PI / 6, R), faint);
     const [mx, my] = polar(m * Math.PI / 30, R), b = N >= 32 ? 1 : 0;
-    for (let a = -b; a <= b; a++) for (let q = -b; q <= b; q++) if (Math.abs(a) + Math.abs(q) <= 1) put(mx + a, my + q, col);
+    for (let a = -b; a <= b; a++) for (let q = -b; q <= b; q++) if (Math.abs(a) + Math.abs(q) <= 1) put(mx + a, my + q, MC || col);
     word(hh, (N - 5 * s) >> 1, s, col);
   } else if (face === "dots") {                 // sixty dots, one per minute, under the hour
     const pitch = Math.max(1, Math.floor((N - 2) / 10)), size = Math.max(1, pitch >> 1), gx = (N - (9 * pitch + size)) >> 1, s = Math.max(1, Math.floor(N / 32));
     const top = Math.max(1, (N - (5 * s + 2 * s + 1 + 5 * pitch + size)) >> 1), gy = top + 5 * s + 2 * s + 1;
     word(hh, top, s, col);
-    for (let k = 0; k < 60; k++) for (let a = 0; a < size; a++) for (let q = 0; q < size; q++) put(gx + (k % 10) * pitch + q, gy + Math.floor(k / 10) * pitch + a, k < m ? col : faint);
+    for (let k = 0; k < 60; k++) for (let a = 0; a < size; a++) for (let q = 0; q < size; q++) put(gx + (k % 10) * pitch + q, gy + Math.floor(k / 10) * pitch + a, k < m ? (MC || col) : faint);
   }
   if (o.secs) {                 // one dot that goes round once a minute
     const sec = d.getSeconds();
-    if (face === "orbit") put(...polar(sec * Math.PI / 30, N / 2 - 2), mid2);
-    else edgeDot(put, sec, col);
+    if (face === "orbit") put(...polar(sec * Math.PI / 30, N / 2 - 2), SC || mid2);
+    else edgeDot(put, sec, SC || col);
   }
   return p;
 }
@@ -165,6 +169,14 @@ function textFrame(str, off, fg, bg) {
 }
 
 // ---- clock faces added on the Surface (p: the frame to draw on, d: the time, o: { col, h24, secs })
+function gTwo(v) { return (v < 10 ? "0" : "") + v; }
+function gHM(d, o) { var h = d.getHours(); if (!o.h24) h = h % 12 || 12; return [gTwo(h), gTwo(d.getMinutes())]; }
+function gDigit(put, ch, x0, y0, c, step, size) {           // a 3 × 5 digit, its dots `step` apart (each `size` square)
+  var gl = DIGITS[ch]; size = size || 1;
+  for (var r = 0; r < 5; r++) for (var k = 0; k < 3; k++) if (gl[r * 3 + k] === "1")
+    for (var a = 0; a < size; a++) for (var b = 0; b < size; b++) put(x0 + k * step + a, y0 + r * step + b, c);
+}
+function gLat(put, col, skip) { for (var y = 2; y < N; y += 4) for (var x = 2; x < N; x += 4) if (!skip || !skip(x, y)) put(x, y, shade(col, 0.2)); }
 var NEWFACES = {
   moons: function (p, d, o) {              // no digits: the hour on the inner orbit, the minute on the outer
     var w = pen(p), c0 = (N - 1) / 2, col = o.col, faint = shade(col, 0.14), m = d.getMinutes(), k;
@@ -172,14 +184,53 @@ var NEWFACES = {
     var dot = function (q, c) { for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) if (Math.abs(a) + Math.abs(b) <= 1) w.put(q[0] + a, q[1] + b, c); };
     for (k = 0; k < 12; k++) { w.put.apply(null, polar(k * Math.PI / 6, 14).concat([faint])); w.put.apply(null, polar(k * Math.PI / 6, 8).concat([faint])); }
     w.put(c0 - 0.5, c0 - 0.5, shade(col, 0.3)); w.put(c0 + 0.5, c0 - 0.5, shade(col, 0.3)); w.put(c0 - 0.5, c0 + 0.5, shade(col, 0.3)); w.put(c0 + 0.5, c0 + 0.5, shade(col, 0.3));
-    dot(polar(m * Math.PI / 30, 14), shade(col, 0.6)); dot(polar(((d.getHours() % 12) + m / 60) * Math.PI / 6, 8), col);
+    dot(polar(m * Math.PI / 30, 14), o.mcol || shade(col, 0.6)); dot(polar(((d.getHours() % 12) + m / 60) * Math.PI / 6, 8), col);
+  },
+  // ---- more in the Grid's language (29 Nov): its lattice (every 4th dot), digits written on every 2nd dot
+  row: function (p, d, o) {            // the time on one line, hours full, minutes in the second tone
+    var put = pen(p).put, t = gHM(d, o);
+    gLat(put, o.col, function (x, y) { return y > 8 && y < 24; });
+    gDigit(put, t[0][0], 2, 12, o.col, 2); gDigit(put, t[0][1], 9, 12, o.col, 2);
+    gDigit(put, t[1][0], 18, 12, (o.mcol || shade(o.col, 0.6)), 2); gDigit(put, t[1][1], 25, 12, (o.mcol || shade(o.col, 0.6)), 2);
+  },
+  fill: function (p, d, o) {           // the hour in the middle; the lattice fills, one dot a minute
+    var put = pen(p).put, t = gHM(d, o), m = d.getMinutes(), n = 0, want = Math.round(m * 56 / 60);
+    for (var y = 2; y < N; y += 4) for (var x = 2; x < N; x += 4) {
+      if (x > 8 && x < 24 && y > 10 && y < 21) continue;
+      put(x, y, n < want ? (o.mcol ? shade(o.mcol, n === want - 1 ? 1 : 0.6) : shade(o.col, n === want - 1 ? 1 : 0.55)) : shade(o.col, 0.2)); n++;
+    }
+    gDigit(put, t[0][0], 10, 11, o.col, 2); gDigit(put, t[0][1], 18, 11, o.col, 2);
+  },
+  frame: function (p, d, o) {          // the Grid, with its outer lattice filling round as the hour goes
+    var put = pen(p).put, t = gHM(d, o), ring = [], i;
+    for (i = 0; i < 8; i++) ring.push([2 + i * 4, 2]);
+    for (i = 1; i < 8; i++) ring.push([30, 2 + i * 4]);
+    for (i = 6; i >= 0; i--) ring.push([2 + i * 4, 30]);
+    for (i = 6; i >= 1; i--) ring.push([2, 2 + i * 4]);
+    var want = Math.round(d.getMinutes() / 60 * ring.length);
+    gLat(put, o.col);
+    ring.forEach(function (q, k) { if (k < want) put(q[0], q[1], o.mcol ? shade(o.mcol, k === want - 1 ? 1 : 0.6) : shade(o.col, k === want - 1 ? 1 : 0.55)); });
+    gDigit(put, t[0][0], 10, 6, o.col, 2); gDigit(put, t[0][1], 18, 6, o.col, 2);
+    gDigit(put, t[1][0], 10, 18, (o.mcol || shade(o.col, 0.6)), 2); gDigit(put, t[1][1], 18, 18, (o.mcol || shade(o.col, 0.6)), 2);
+  },
+  duo: function (p, d, o) {            // hours down the left, minutes down the right, the lattice between
+    var put = pen(p).put, t = gHM(d, o);
+    gLat(put, o.col, function (x) { return x < 13 || x > 19; });
+    gDigit(put, t[0][0], 4, 5, o.col, 2); gDigit(put, t[0][1], 4, 18, o.col, 2);
+    gDigit(put, t[1][0], 22, 5, (o.mcol || shade(o.col, 0.6)), 2); gDigit(put, t[1][1], 22, 18, (o.mcol || shade(o.col, 0.6)), 2);
+  },
+  offset: function (p, d, o) {         // hours top left, minutes bottom right, on the lattice
+    var put = pen(p).put, t = gHM(d, o);
+    gLat(put, o.col, function (x, y) { return (x < 16 && y < 16) || (x > 15 && y > 15); });
+    gDigit(put, t[0][0], 1, 2, o.col, 2); gDigit(put, t[0][1], 8, 2, o.col, 2);
+    gDigit(put, t[1][0], 18, 20, (o.mcol || shade(o.col, 0.6)), 2); gDigit(put, t[1][1], 25, 20, (o.mcol || shade(o.col, 0.6)), 2);
   },
   grid: function (p, d, o) {               // the time written on the lattice's own dots
     var w = pen(p), col = o.col, h = d.getHours(), x, y; if (!o.h24) h = h % 12 || 12;
     var two = function (v) { return (v < 10 ? "0" : "") + v; };
     for (y = 2; y < N; y += 4) for (x = 2; x < N; x += 4) w.put(x, y, shade(col, 0.2));
     var write = function (str, y0, c) { for (var n = 0; n < 2; n++) { var gl = DIGITS[str[n]]; for (var r = 0; r < 5; r++) for (var k = 0; k < 3; k++) if (gl[r * 3 + k] === "1") w.put(10 + n * 8 + k * 2, y0 + r * 2, c); } };
-    write(two(h), 6, col); write(two(d.getMinutes()), 18, shade(col, 0.6));
+    write(two(h), 6, col); write(two(d.getMinutes()), 18, o.mcol || shade(col, 0.6));
   },
 };
 

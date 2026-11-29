@@ -124,7 +124,7 @@ Item {
     Timer { interval: 1000; repeat: true; running: pv.mode === "clockface" && pv.linked && pv.on && pv.over === ""; onTriggered: pv.keepTime() }
     Connections {
         target: pixel
-        function onAgain() { pv.sentAt = -1; pv.keepTime() }
+        function onAgain() { pv.sentAt = -1; pv.keepTime(); Qt.callLater(pv.keepTime) }
         function onRedraw() {              // (the picture tuning changed: what's showing, drawn and sent again)
             if (pv.over !== "") return
             if (pv.mode === "art") pv.showArt(pv.art); else if (pv.mode === "text") pv.showText(); else if (pv.mode === "glow") pv.showGlow(); else { pv.sentAt = -1; pv.keepTime() }
@@ -275,6 +275,8 @@ Item {
     onVoiceBusyChanged: { if (voiceBusy) { faceDown.stop(); if (over !== "face") pixel.faceOn() } else faceDown.restart() }
     Timer { id: faceDown; interval: 700; onTriggered: pixel.faceOff() }
     Timer { id: faceTest; interval: 5000; onTriggered: pixel.faceOff() }
+    // (a safety: the face never outstays the assistant by more than a few seconds, whatever was missed)
+    Timer { interval: 4000; running: pv.over === "face" && !pv.voiceBusy && !faceTest.running; onTriggered: pixel.faceOff() }
 
     // the drawn faces that are chosen, drawn in their colour and handed over to be made ready (a moment after start,
     // and whenever the choice or the colour changes) — one a tick, so the screen never stalls on them

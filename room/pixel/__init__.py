@@ -14,11 +14,15 @@ import threading
 import re
 import time
 
-from PySide6.QtCore import Property, QByteArray, QObject, QSize, QTimer, QUrl, Qt, Signal, Slot
+from PySide6.QtCore import Property, QByteArray, QEventLoop, QObject, QSize, QTimer, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import QImage, QImageReader
 
 from .. import config
 from . import proto
+
+
+def log(text):
+    print("[pixel] " + text, flush=True)
 
 CHOICES = {"look": 2, "artGrid": True, "glow": True, "face": "orbit", "clockCol": 0, "mixed": False, "minCol": 2, "secCol": 1, "h24": True, "secs": False, "art": "lattice", "artCol": 0, "pace": 85,
            "effect": 0, "effCols": [1, 3, 5], "solidCol": 6,
@@ -211,10 +215,25 @@ class Pixel(QObject):
         """The timer's done, the assistant has finished: back to what was on."""
         if self.over is None:
             return
+        log(f"{self.over.get('kind')} down")
         self.over = None
+        self.changed.emit()                           # (first: the screen sees nothing's up when it sends the clock)
         if self._up() and self.on:
             self._rest()
-        self.changed.emit()
+
+    def farewell(self):
+        """Room is stopping (the Surface shutting down, a restart): a clock drawn by Room would stop on its last
+        minute, so the display is left on its own clock, which keeps time by itself. Waits (≤ 3 s) till it's sent."""
+        if not self._up() or not self.on or (self.mode != "clockface" and not self.over):
+            return
+        c = self._tint(self.sel["clockCol"])
+        self.link.command(proto.set_time(time.localtime()))
+        self.link.command(proto.clock(0, False, bool(self.sel["h24"]), *c))
+        log("Room is stopping: the display keeps time on its own clock")
+        loop, t0 = QEventLoop(), time.monotonic()
+        tick = QTimer(); tick.setInterval(50)
+        tick.timeout.connect(lambda: loop.quit() if self.link.idle() or time.monotonic() - t0 > 3 else None)
+        tick.start(); loop.exec(); tick.stop()
 
     # ---------------------------------------------------------------- what the screen asks for
     @Slot(str, "QVariant")
@@ -513,6 +532,7 @@ class Pixel(QObject):
             self._face_i += 1
         self._face_last = item
         if self.demo or self._send_item(item):
+            log(f"face up: {self._name(item)}")
             self.over = {"kind": "face", "label": self._name(item), "item": item}
             self.changed.emit()
 

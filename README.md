@@ -133,7 +133,7 @@ the link is doing: `journalctl --user -u room | grep '\[pixel\]'`.
   screen Room is on. Only the first still in a run is preceded by the picture-mode command, so the display doesn't
   blank between frames.
   Two colours (a switch on the Clock tab): the hours, the minutes and the seconds dot each in their own colour.
-- **Art:** 24 loops of 48 frames, sent once; the display plays them by itself. Look: Grid (seen through the lattice,
+- **Art:** 14 loops of 48 frames, sent once; the display plays them by itself. Look: Grid (seen through the lattice,
   every 2nd dot lit) or Full.
 - **Light:** the display's own 7 effects in 2–7 colours, or one colour: glowing on the grid (every 2nd dot, a slow
   glow passing over; a loop drawn by Room) or the display's own fill.

@@ -83,15 +83,15 @@ class Pixel(QObject):
             if "glow" in scr:
                 self.mode, self.label, self.sel["solidCol"] = "glow", "One colour", 5
             if "face" in scr:
-                self.items = [{"id": n + ".gif", "name": n.capitalize(), "url": "", "sample": i} for i, n in enumerate(["heart", "comet", "snow"])]
-                self.sel.update(faces=["drawn:look", "drawn:talk", "heart.gif"], faceCol=2)
+                self.items = [{"id": n + ".gif", "name": n.capitalize(), "url": "", "sample": i} for i, n in enumerate(["bloom", "drift", "twinkle"])]
+                self.sel.update(faces=["drawn:look", "drawn:talk", "bloom.gif"], faceCol=2)
                 if "up" in scr:
                     self.over = {"kind": "face", "label": "Talk", "item": "drawn:talk"}
             if "library" in scr or "setup" in scr:
-                self.items = [{"id": n + ".gif", "name": n.capitalize(), "url": "", "sample": i} for i, n in enumerate(["ripple", "heart", "tunnel", "comet", "snow"])]
-                self.sel.update(slides=["ripple.gif", "tunnel.gif"], faces=["heart.gif"], item="heart.gif")
+                self.items = [{"id": n + ".gif", "name": n.capitalize(), "url": "", "sample": i} for i, n in enumerate(["spiral", "bloom", "tunnel", "drift", "rain"])]
+                self.sel.update(slides=["spiral.gif", "tunnel.gif"], faces=["bloom.gif"], item="bloom.gif")
                 if "library" in scr:
-                    self.mode, self.label = "library", "Heart"
+                    self.mode, self.label = "library", "Bloom"
         else:
             self._scan()
 

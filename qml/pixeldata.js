@@ -72,23 +72,13 @@ function clockFrame(face, d, o) {
 }
 var lat = function (x, y, g) { return x % g.p === g.o && y % g.p === g.o; };
 var ART = [
-  ["ripple", "Ripple", (x, y, t, g) => g.r > 1.05 ? 0 : Math.max(0, (Math.sin(g.r * 11 - TAU * t) - 0.55) / 0.45) * (1 - g.r * 0.55)],
-  ["breathe", "Breathe", (x, y, t, g) => Math.max(near((g.r - (0.3 + 0.32 * (0.5 - 0.5 * Math.cos(TAU * t)))) * g.h, 1.1), g.r * g.h < 1 ? 1 : 0)],
-  ["orbits", "Orbits", (x, y, t, g) => { let v = 0; for (let k = 0; k < 4; k++) { const R = (0.24 + k * 0.2) * g.h, a = TAU * (t * (4 - k) + k * 0.23); v = Math.max(v, near(Math.hypot(x - g.c - Math.sin(a) * R, y - g.c + Math.cos(a) * R), 1.4), near(g.r * g.h - R, 0.6) * 0.1); } return v; }],
   ["spiral", "Spiral", (x, y, t, g) => g.r > 1 ? 0 : Math.max(0, (Math.sin(g.a * 2 + g.r * 9 - TAU * t) - 0.72) / 0.28) * (0.35 + 0.65 * g.r)],
   ["rain", "Rain", (x, y, t, g) => { if (rnd1(x) > 0.55) return 0; const sp = 1 + Math.floor(rnd1(x + 50) * 2), head = ((t * sp + rnd1(x + 9)) % 1) * (g.n + 9) - 2, d = head - y; return d >= 0 && d < 7 ? 1 - d / 7 : 0; }],
   ["lattice", "Lattice", (x, y, t, g) => (x % g.p !== g.o || y % g.p !== g.o) ? 0 : 0.1 + 0.9 * Math.pow(Math.max(0, Math.sin(TAU * (t - (x + y) / (2 * g.n)))), 2)],
   ["stars", "Stars", (x, y, t, g) => { const k = rnd1(x * 57 + y * 131); return k > 0.045 ? 0 : Math.pow(0.5 + 0.5 * Math.sin(TAU * (t * (1 + Math.floor(rnd1(k * 999) * 2)) + rnd1(x + y * 7))), 3); }],
   ["blobs", "Blobs", (x, y, t, g) => { let f = 0; for (let k = 0; k < 3; k++) { const bx = Math.sin(TAU * (t * (k + 1) + k * 0.31)) * 0.5, by = Math.cos(TAU * (t * (3 - k) + k * 0.17)) * 0.5; f += 0.07 / ((g.u - bx) ** 2 + (g.v - by) ** 2 + 0.002); } return f > 1 ? 1 : f > 0.72 ? 0.28 : 0; }],
   ["tunnel", "Tunnel", (x, y, t, g) => { const d = Math.max(Math.abs(g.u), Math.abs(g.v)); return d > 1 ? 0 : Math.max(0, (Math.sin(d * 10 - TAU * t) - 0.7) / 0.3) * (0.25 + 0.75 * d); }],
-  ["bounce", "Bounce", (x, y, t, g) => { let v = y === g.n - 1 ? 0.14 : 0; for (let k = 0; k < 5; k++) v = Math.max(v, near(Math.hypot(x - (k + 0.5) * g.n / 5, y - (g.n - 3 - Math.abs(Math.sin(Math.PI * (t * (1 + k % 2) + k * 0.19))) * (g.n - 6) * (0.55 + 0.09 * k))), 1.5)); return v; }],
-  ["trace", "Trace", (x, y, t, g) => { let v = 0; for (let k = 0; k < 26; k++) { const q = t - k * 0.006; v = Math.max(v, near(Math.hypot(g.u - Math.sin(TAU * 2 * q) * 0.8, g.v - Math.sin(TAU * 3 * q + 0.5) * 0.8) * g.h, 1.2) * (1 - k / 26)); } return v; }],
   ["diamonds", "Diamonds", (x, y, t, g) => { const d = Math.abs(g.u) + Math.abs(g.v); return Math.max(0, (Math.sin(d * 8 - TAU * t) - 0.68) / 0.32) * (1 - d * 0.35); }],
-  ["petals", "Petals", (x, y, t, g) => g.r > 1.05 ? 0 : Math.max(near((g.r - 0.9 * Math.abs(Math.cos(2 * g.a + TAU * t))) * g.h, 1.1), g.r * g.h < 1.2 ? 1 : 0)],
-  ["loader", "Loader", (x, y, t, g) => { let v = 0; for (let k = 0; k < 10; k++) { const a = k * TAU / 10; v = Math.max(v, near(Math.hypot(g.u - Math.sin(a) * 0.62, g.v + Math.cos(a) * 0.62) * g.h, Math.max(1.2, g.n / 22)) * (0.1 + 0.9 * Math.pow(1 - frac(t - k / 10), 3))); } return v; }],
-  ["heart", "Heart", (x, y, t, g) => { const beat = Math.pow(Math.max(0, Math.sin(TAU * t)), 10) + 0.6 * Math.pow(Math.max(0, Math.sin(TAU * (t - 0.17))), 10), s = 0.5 * (1 + 0.16 * beat), X = g.u / s, Y = -(g.v - 0.06) / s, f = Math.pow(X * X + Y * Y - 1, 3) - X * X * Y * Y * Y; return f < 0 ? 1 : f < 0.35 ? 0.16 * beat : 0; }],
-  ["snow", "Snow", (x, y, t, g) => { let v = 0; for (let k = 0; k < 22; k++) { const sp = 1 + (k % 2), fy = frac(t * sp + rnd1(k + 3)) * (g.n + 2) - 1, fx = rnd1(k) * g.n + Math.sin(TAU * (t * sp + rnd1(k + 5))) * 1.4; v = Math.max(v, near(Math.hypot(x - fx, y - fy), 0.95) * (0.45 + 0.55 * rnd1(k + 7))); } return v; }],
-  // lattice pieces and orbits, added on the Surface
   ["drift", "Drift", function (x, y, t, g) { if (!lat(x, y, g)) return 0; var dx = g.u - 0.62 * Math.sin(TAU * t), dy = g.v - 0.62 * Math.sin(TAU * 2 * t + 0.6); return 0.08 + 0.92 * Math.exp(-(dx * dx + dy * dy) / 0.16); }],
   ["pond", "Pond", function (x, y, t, g) { if (!lat(x, y, g)) return 0; return 0.07 + 0.93 * Math.pow(Math.max(0, Math.sin(g.r * 7 - TAU * t)), 3) * (1 - g.r * 0.35); }],
   ["bloom", "Bloom", function (x, y, t, g) { var cx = Math.round((x - g.o) / g.p) * g.p + g.o, cy = Math.round((y - g.o) / g.p) * g.p + g.o, dd = Math.abs(x - cx) + Math.abs(y - cy); if (dd > 1) return 0;
@@ -103,8 +93,6 @@ var ART = [
     a = TAU * t; px = Math.round(g.c + Math.sin(a) * 14); py = Math.round(g.c - Math.cos(a) * 14); if (Math.abs(x - px) + Math.abs(y - py) <= 1) v = 1;
     a = -TAU * 2 * t + 2; px = Math.round(g.c + Math.sin(a) * 8); py = Math.round(g.c - Math.cos(a) * 8); if (Math.abs(x - px) + Math.abs(y - py) <= 1) v = Math.max(v, 0.6);
     return v; }],
-  ["comet", "Comet", function (x, y, t, g) { var v = lat(x, y, g) ? 0.07 : 0, lag = frac((TAU * t - Math.atan2(g.u, -g.v)) / TAU);
-    if (Math.abs(g.r * g.h - 12.5) < 0.8) v = Math.max(v, lag < 0.6 ? Math.pow(1 - lag / 0.6, 2.2) : 0); return Math.max(v, near(Math.hypot(x - g.c - Math.sin(TAU * t) * 12.5, y - g.c + Math.cos(TAU * t) * 12.5), 1.7)); }]
 ];
 var ART_NAMES = {}, ART_FRAMES = 48; ART.forEach(function (a) { ART_NAMES[a[0]] = a[1]; });
 function artFrame(id, t, col) {

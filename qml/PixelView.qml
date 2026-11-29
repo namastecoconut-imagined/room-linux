@@ -595,7 +595,7 @@ Item {
                 }
             }
             Row {
-                anchors.right: parent.right; y: 244; spacing: 10
+                anchors.right: parent.right; y: 244; spacing: 10; visible: Pix.ART.length > 16
                 Mono { anchors.verticalCenter: parent.verticalCenter; rightPadding: 6; color: Theme.w62; text: (pv.artPage * 16 + 1) + "–" + Math.min(Pix.ART.length, pv.artPage * 16 + 16) + " of " + Pix.ART.length }
                 Chip { text: "‹"; padX: 22; opacity: pv.artPage > 0 ? 1 : 0.35; enabled: pv.artPage > 0; onTapped: pv.artPage-- }
                 Chip { text: "›"; padX: 22; opacity: (pv.artPage + 1) * 16 < Pix.ART.length ? 1 : 0.35; enabled: (pv.artPage + 1) * 16 < Pix.ART.length; onTapped: pv.artPage++ }

@@ -310,3 +310,87 @@ function assistFrame(id, t, col) {
   var a = null; for (var i = 0; i < ASSIST.length; i++) if (ASSIST[i][0] === id) a = ASSIST[i];
   var p = blank(); if (a) a[2](p, frac(t), col); return p;
 }
+
+// ---- the Grid's language for the rest (29 Nov): timers, the scoreboard, scrolling text, art, one colour. As the Grid
+// clock face: its faint lattice (every 4th dot), things written on every 2nd dot, two tones.
+var GRIDFONT = {                 // 5 × 7 letters, row by row
+  "A": "01110100011000110001111111000110001", "B": "11110100011000111110100011000111110", "C": "01110100011000010000100001000101110",
+  "D": "11100100101000110001100011001011100", "E": "11111100001000011110100001000011111", "F": "11111100001000011110100001000010000",
+  "G": "01110100011000010111100011000101111", "H": "10001100011000111111100011000110001", "I": "01110001000010000100001000010001110",
+  "J": "00111000100001000010000101001001100", "K": "10001100101010011000101001001010001", "L": "10000100001000010000100001000011111",
+  "M": "10001110111010110101100011000110001", "N": "10001100011100110101100111000110001", "O": "01110100011000110001100011000101110",
+  "P": "11110100011000111110100001000010000", "Q": "01110100011000110001101011001001101", "R": "11110100011000111110101001001010001",
+  "S": "01111100001000001110000010000111110", "T": "11111001000010000100001000010000100", "U": "10001100011000110001100011000101110",
+  "V": "10001100011000110001100010101000100", "W": "10001100011000110101101011010101010", "X": "10001100010101000100010101000110001",
+  "Y": "10001100011000101010001000010000100", "Z": "11111000010001000100010001000011111",
+  "0": "01110100011001110101110011000101110", "1": "00100011000010000100001000010001110", "2": "01110100010000100010001000100011111",
+  "3": "11111000100010000010000011000101110", "4": "00010001100101010010111110001000010", "5": "11111100001111000001000011000101110",
+  "6": "00110010001000011110100011000101110", "7": "11111000010001000100010000100001000", "8": "01110100011000101110100011000101110",
+  "9": "01110100011000101111000010001001100",
+  " ": "00000000000000000000000000000000000", "!": "00100001000010000100001000000000100", "?": "01110100010000100010001000000000100",
+  ".": "00000000000000000000000000110001100", ",": "00000000000000000000011000010001000", "'": "01100001000100000000000000000000000",
+  "-": "00000000000000011111000000000000000", ":": "00000011000110000000011000110000000", "/": "00000000010001000100010001000000000",
+  "&": "01100100101010001000101011001001101", "+": "00000001000010011111001000010000000", "#": "01010010101111101010111110101001010",
+  "@": "01110100010000101101101011010101110", "(": "00010001000100001000010000010000010", ")": "01000001000001000010000100010001000",
+  "\"": "01010010100101000000000000000000000", ";": "00000011000110000000011000010001000", "%": "11000110010001000100010001001100011",
+  "=": "00000000001111100000111110000000000", "*": "00000001001010101110101010010000000", "_": "00000000000000000000000000000011111",
+  "<": "00010001000100010000010000010000010", ">": "01000001000001000001000100010001000", "♥": "00000010101111111111011100010000000"
+};
+function gMMSS(secs) { secs = Math.max(0, Math.round(secs)); return [gTwo(Math.floor(secs / 60) % 100), gTwo(secs % 60)]; }
+function gRing() {               // the lattice's outer dots, clockwise from the top left
+  var r = [], i; for (i = 0; i < 8; i++) r.push([2 + i * 4, 2]); for (i = 1; i < 8; i++) r.push([30, 2 + i * 4]);
+  for (i = 6; i >= 0; i--) r.push([2 + i * 4, 30]); for (i = 6; i >= 1; i--) r.push([2, 2 + i * 4]); return r;
+}
+// a countdown ("cd": the ring runs down with the time) or a stopwatch ("sw": the ring fills once a minute)
+function gTimerFrame(kind, secs, total, col, col2) {
+  var p = blank(), put = pen(p).put, t = gMMSS(secs), ring = gRing(), c2 = col2 || shade(col, 0.6);
+  gLat(put, col);
+  if (kind === "cd") { var left = total ? Math.ceil(secs / total * ring.length) : 0;
+    ring.forEach(function (q, k) { if (k < left) put(q[0], q[1], k === left - 1 ? col : shade(col, 0.55)); }); }
+  else { var at = Math.floor((secs % 60) / 60 * ring.length);
+    ring.forEach(function (q, k) { if (k <= at) put(q[0], q[1], k === at ? col : shade(col, 0.4)); }); }
+  gDigit(put, t[0][0], 10, 6, col, 2); gDigit(put, t[0][1], 18, 6, col, 2);
+  gDigit(put, t[1][0], 10, 18, c2, 2); gDigit(put, t[1][1], 18, 18, c2, 2);
+  return p;
+}
+function gScoreFrame(a, b, col, col2) {
+  var p = blank(), put = pen(p).put, c2 = col2 || col;
+  gLat(put, col, function (x) { return x > 12 && x < 20; });
+  for (var y = 6; y <= 26; y += 2) put(16, y, shade(col, 0.3));
+  [[String(a), 0, col], [String(b), 17, c2]].forEach(function (s) {
+    var str = s[0], step = str.length > 2 ? 1 : 2, adv = step === 2 ? 7 : 4, w = str.length * adv - (adv - (2 * step + 1)), x0 = s[1] + ((15 - w) >> 1) + 1;
+    for (var n = 0; n < str.length; n++) gDigit(put, str[n], x0 + n * adv, step === 2 ? 11 : 14, s[2], step);
+  });
+  return p;
+}
+// a scrolling message in the Grid typeface: 5 × 7 letters on every 2nd dot, gliding two dots a frame over the
+// lattice. → { frames, step } (at most 300 frames: a long one moves further each frame)
+function gTextFrames(str, col) {
+  str = (str || " ").toUpperCase();
+  var adv = 12, w = N * 2 + str.length * adv, on = {}, n, r, c;
+  for (n = 0; n < str.length; n++) { var gl = GRIDFONT[str[n]] || GRIDFONT["?"];
+    for (r = 0; r < 7; r++) for (c = 0; c < 5; c++) if (gl[r * 5 + c] === "1") on[(9 + r * 2) * w + N + n * adv + c * 2] = 1; }
+  var step = 2; while ((w - N) / step > 300) step += 2;
+  var frames = [];
+  for (var off = 0; off + N <= w; off += step) {
+    var p = blank(), put = pen(p).put; gLat(put, col, function (x, y) { return y > 6 && y < 24; });
+    for (var y = 9; y <= 21; y += 2) for (var x = 0; x < N; x++) if (on[y * w + x + off]) put(x, y, col);
+    frames.push(p);
+  }
+  return { frames: frames, step: step };
+}
+function gArtFrame(id, t, col) {         // an art loop seen through the lattice: only every 2nd dot lit
+  var a = artFrame(id, t, col), p = blank(), put = pen(p).put;
+  gLat(put, col);
+  for (var y = 0; y < N; y += 2) for (var x = 0; x < N; x += 2) { var i = (y * N + x) * 4;
+    if (a[i] + a[i + 1] + a[i + 2] > 12) put(x, y, [a[i], a[i + 1], a[i + 2]]); }
+  return p;
+}
+function gGlow(col, t) {                 // one colour on every 2nd dot, a slow glow passing over (t: 0 → 1, a loop)
+  var p = blank(), put = pen(p).put;
+  for (var y = 0; y < N; y += 2) for (var x = 0; x < N; x += 2) {
+    var w = 0.5 + 0.5 * Math.sin(TAU * (t - (x + y) / 64)), lat = x % 4 === 2 && y % 4 === 2;
+    put(x, y, shade(col, Math.min(1, 0.3 + 0.55 * w + (lat ? 0.15 : 0))));
+  }
+  return p;
+}

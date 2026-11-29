@@ -40,6 +40,10 @@ Item {
     readonly property var pal: v.palette
     readonly property string face: Pix.FACE_NAMES[v.sel.face] ? v.sel.face : "orbit"
     readonly property int clockCol: v.sel.clockCol
+    readonly property bool mixed: v.sel.mixed === true                  // two colours: the minutes (and seconds) in their own
+    readonly property int minCol: v.sel.minCol === undefined ? 2 : v.sel.minCol
+    readonly property int secCol: v.sel.secCol === undefined ? 1 : v.sel.secCol
+    property string colFor: "hours"                                     // which the Clock's swatches set (two colours on)
     readonly property bool h24: v.sel.h24
     readonly property bool secs: v.sel.secs
     readonly property string art: Pix.ART_NAMES[v.sel.art] ? v.sel.art : "lattice"
@@ -99,7 +103,8 @@ Item {
 
     // ---------------------------------------------------------------- the clock faces
     readonly property real minuteNow: Math.floor(now / 60) * 60           // (changes once a minute: the tiles follow it)
-    readonly property var clockOpts: ({ col: col(clockCol), h24: h24, secs: secs })
+    readonly property var clockOpts: mixed ? ({ col: col(clockCol), mcol: col(minCol), scol: col(secCol), h24: h24, secs: secs })
+                                           : ({ col: col(clockCol), h24: h24, secs: secs })
     function faceFrame(id, at) { return Pix.clockFrame(id, new Date(at * 1000), clockOpts) }
     function showFace(id) {
         pixel.still("clockface", Pix.FACE_NAMES[id], Pix.clockFrame(id, new Date(), clockOpts).buffer)
@@ -512,12 +517,25 @@ Item {
         }
         Item {
             x: 936; width: 344; height: parent.height
-            Mono { text: "Colour"; color: Theme.w62 }
-            Swatches { y: 36; width: 344; cols: pv.pal; pick: pv.clockCol; onChose: (i) => { pixel.choose("clockCol", i); pv.clockAgain() } }
+            Mono { visible: !pv.mixed; y: 12; text: "Colour"; color: Theme.w62 }
+            Row {                                     // two colours: which part the swatches colour
+                visible: pv.mixed; spacing: 8
+                Repeater {
+                    model: [["hours", "Hours"], ["minutes", "Minutes"], ["seconds", "Seconds"]]
+                    Chip { text: modelData[1]; warm: pv.colFor === modelData[0]; onTapped: pv.colFor = modelData[0] }
+                }
+            }
+            Swatches {
+                y: 56; width: 344; cols: pv.pal
+                readonly property string part: pv.mixed ? pv.colFor : "hours"
+                pick: part === "minutes" ? pv.minCol : part === "seconds" ? pv.secCol : pv.clockCol
+                onChose: (i) => { pixel.choose(part === "minutes" ? "minCol" : part === "seconds" ? "secCol" : "clockCol", i); pv.clockAgain() }
+            }
             Column {
-                y: 166; width: parent.width; spacing: 6
+                y: 160; width: parent.width; spacing: 0
                 Line { label: "24-hour"; Toggle { on: pv.h24; onTapped: { pixel.choose("h24", !pv.h24); pv.clockAgain() } } }
                 Line { label: "Seconds dot"; Toggle { on: pv.secs; onTapped: { pixel.choose("secs", !pv.secs); pv.clockAgain() } } }
+                Line { label: "Two colours"; Toggle { on: pv.mixed; onTapped: { pixel.choose("mixed", !pv.mixed); pv.colFor = "minutes"; pv.clockAgain() } } }
             }
         }
     }

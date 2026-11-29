@@ -20,7 +20,7 @@ from PySide6.QtGui import QImage, QImageReader
 from .. import config
 from . import proto
 
-CHOICES = {"face": "orbit", "clockCol": 0, "h24": True, "secs": False, "art": "lattice", "artCol": 0, "pace": 85,
+CHOICES = {"face": "orbit", "clockCol": 0, "mixed": False, "minCol": 2, "secCol": 1, "h24": True, "secs": False, "art": "lattice", "artCol": 0, "pace": 85,
            "effect": 0, "effCols": [1, 3, 5], "solidCol": 6,
            "item": "", "slides": [], "every": 60, "shuffle": False, "faces": [], "faceOrder": "order", "faceCol": 0,
            "cdSet": 1500, "score": [0, 0], "timerStyle": "minimal",
@@ -72,6 +72,8 @@ class Pixel(QObject):
         if demo:                                       # (checks) sample state, no Bluetooth
             scr = os.environ.get("ROOM_SCREEN", "")
             self.name, self.mode, self.label = "IDM-A99C51", "clockface", "Orbit"
+            if "mixed" in scr:
+                self.label = "Grid"; self.sel.update(face="grid", mixed=True, secs=True, minCol=2, secCol=1)
             if "art" in scr:
                 self.mode, self.label, self.sel["art"], self.sel["artCol"] = "art", "Tunnel", "tunnel", 5
             if "light" in scr:

@@ -152,7 +152,7 @@ the link is doing: `journalctl --user -u room | grep '\[pixel\]'`.
   go of the link so the web app or the phone app can connect (Take it back to return).
 - The screen has a look of its own: black, with a lattice of dots like the display's unlit LEDs, lit warm around
   the display and slowly moving (`shaders/pixelbg.frag`, in `qml/PixelBackdrop.qml`; Room's usual background stops
-  while it's up), and its big type (the title, timers, panel titles) in dot-matrix letters (Doto, `assets/fonts/`, SIL Open Font License).
+  while it's up), and its big type (the title, timers, panel titles) in dot-matrix letters with round dots (Doto, rounded, `assets/fonts/Doto-Round.ttf`, SIL Open Font License).
 - Brightness and on / off are in the screen's top bar. What's showing and every choice are kept in
   `~/.local/state/room/pixel.json`, so the display comes back the same after a restart or a power cut.
 - The pictures are drawn in `qml/pixeldata.js` (from pixelcontrol.html, the web app this was ported from), and

@@ -455,7 +455,7 @@ Item {
         Row { id: slot; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 10 }
     }
     // the screen's own display type: Doto's dot-matrix letters, like the display's (assets/fonts, OFL)
-    component Dots: Serif { font.family: "Doto Black"; font.weight: Font.Normal; tracking: 0 }
+    component Dots: Serif { font.family: "Doto Round"; font.weight: Font.Normal; tracking: 0 }
     component Note: Mono { size: 12; color: Theme.w42; wrapMode: Text.WordWrap; lineHeight: 1.6; elide: Text.ElideNone }
 
     // ---------------------------------------------------------------- the top bar: brightness, on / off

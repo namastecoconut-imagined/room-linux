@@ -50,12 +50,18 @@ class AlexaClient(QObject):
             return
         self.loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self.loop)
-        # Python 3.15 (the Surface's) made concurrent.futures.ThreadPoolExecutor a lazy import, and inside Room that
-        # name stays an unresolved 'lazy_import' object: asyncio calls it for its helper threads (looking up a
-        # host's address) and every request died at once with "'lazy_import' object is not callable". The class
-        # taken straight from its own module is the real one; the loop is given its helper threads made from that.
+        # Python 3.15 (the Surface's) made concurrent.futures.ThreadPoolExecutor a lazy import, and once PySide6
+        # (6.12) is imported, a lazy import reached as module.name is never resolved: it stays a 'lazy_import'
+        # object. asyncio calls that name for its helper threads (looking up a host's address), so every request
+        # died at once with "'lazy_import' object is not callable". (A bare script resolves it before PySide6 is
+        # in, so nothing run from outside Room showed it.) The class taken straight from its own module is real.
+        # (asyncio also checks the loop's helper threads against that same name, so the name itself is put right: the
+        # real class where the unresolved placeholder was — what resolving it would have done.)
         try:
+            import concurrent.futures as cf
             from concurrent.futures.thread import ThreadPoolExecutor
+            if not isinstance(vars(cf).get("ThreadPoolExecutor"), type):
+                cf.ThreadPoolExecutor = ThreadPoolExecutor
             self.loop.set_default_executor(ThreadPoolExecutor(max_workers=4, thread_name_prefix="alexa"))
         except Exception as e:
             from .alexa import _log

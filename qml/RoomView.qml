@@ -223,7 +223,7 @@ Item {
         visible: !rv.mapped
         x: 744; y: 524; width: 580; height: 20
         Mono { text: "Lamps"; color: Theme.w62 }
-        Mono { anchors.right: parent.right; text: "Tap to switch · drag to dim"; color: Theme.w62 }
+        Mono { anchors.right: parent.right; text: rv.r && rv.r.note ? rv.r.note : "Tap to switch · drag to dim"; color: Theme.w62 }
     }
     // where the cats can be: the big percentage's tops, the brightness line (clear of its label), each lamp's line
     // (lying down only: the rows are close), and the bottom edge under the lamps
@@ -238,7 +238,7 @@ Item {
         var a = bar.mapToItem(sc, 260, 20), b = bar.mapToItem(sc, bar.width - 20, 20)
         out.push({ id: "bright", x0: a.x, x1: b.x, y: a.y })
         for (var i = 0; i < lampRep.count; i++) {
-            var it = lampRep.itemAt(i); if (!it) continue
+            var it = lampRep.itemAt(i); if (!it || rv.r.lamps[i].plug === true) continue      // (a plug's row has no line)
             var p = it.mapToItem(sc, 220 + 40, (it.height - 44) / 2 + 21), q = it.mapToItem(sc, it.width - 64 - 20, 0)
             out.push({ id: "lamp" + i, x0: p.x, x1: q.x, y: p.y, low: true })
         }
@@ -260,8 +260,17 @@ Item {
                 onTapped: room.toggleLamp(modelData.id)
                 T { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 8; text: modelData.name; font.pixelSize: 22; color: "white" }
             }
+            // a lamp on a smart plug: on or off, so no line to drag — the whole row switches it
+            Press {
+                visible: modelData.plug === true
+                x: 220; width: parent.width - 220; height: parent.height; pressScale: 0.99
+                enabled: modelData.reachable !== false
+                onTapped: room.toggleLamp(modelData.id)
+                Mono { anchors.verticalCenter: parent.verticalCenter; text: "Plug"; color: Theme.w62 }
+            }
             Item {
                 id: ln
+                visible: modelData.plug !== true
                 x: 220; width: parent.width - 220 - 64; height: 44; anchors.verticalCenter: parent.verticalCenter
                 property real local: 0
                 readonly property real f: lma.pressed ? local : lamp.lv / 100
@@ -285,7 +294,7 @@ Item {
             Mono {
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 44
                 horizontalAlignment: Text.AlignRight
-                text: modelData.reachable === false ? "—" : lamp.lv > 0 ? lamp.lv : "Off"
+                text: modelData.reachable === false ? "—" : modelData.plug === true ? (modelData.on ? "On" : "Off") : lamp.lv > 0 ? lamp.lv : "Off"
             }
         }
     }

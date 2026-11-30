@@ -18,7 +18,11 @@ EVENTS = [] if __import__("os").environ.get("ROOM_DEMO_EMPTY") == "1" else [{"wh
           {"when": "Tue", "title": "Team standup", "extra": "10:30 am", "today": False},
           {"when": "Wed", "title": "Dentist", "extra": "5 pm", "today": False}]
 ROOMS = [
-    {"name": "Living room", "lamps": [{"id": "li0", "name": "Floor lamp", "reachable": True, "on": True, "level": 80}, {"id": "li1", "name": "Ceiling", "reachable": True, "on": True, "level": 80}, {"id": "li2", "name": "Reading lamp", "reachable": True, "on": False, "level": 0}], "here": True, "total": 3, "reachable": 3, "on": 3, "level": 80, "kelvin": 2700, "rgb": [], "glow": [255, 190, 122], "sub": "Warm · 2700K"},
+    {"name": "Living Room", "lamps": [{"id": "ax-0", "name": "Tripod lamp", "reachable": True, "on": True, "level": 80, "plug": False, "kelvin": 2700, "rgb": [], "glow": [255, 190, 122]},
+                              {"id": "ax-1", "name": "Uplighter", "reachable": True, "on": True, "level": 60, "plug": False, "kelvin": 2700, "rgb": [], "glow": [255, 190, 122]},
+                              {"id": "ax-2", "name": "Dining lamp", "reachable": True, "on": True, "level": 100, "plug": True, "kelvin": 2700, "rgb": [], "glow": [255, 190, 122]},
+                              {"id": "ax-3", "name": "Sofa side lamp", "reachable": True, "on": False, "level": 0, "plug": True, "kelvin": 2700, "rgb": [], "glow": [255, 190, 122]}],
+     "here": True, "total": 4, "reachable": 4, "on": 3, "level": 70, "kelvin": 2700, "rgb": [], "glow": [255, 190, 122], "sub": "Warm · 2700K", "note": ""},
     {"name": "Kitchen", "lamps": [{"id": "ki0", "name": "Ceiling", "reachable": True, "on": False, "level": 0}, {"id": "ki1", "name": "Counter", "reachable": True, "on": False, "level": 0}], "here": False, "total": 2, "reachable": 2, "on": 0, "level": 0, "kelvin": 2700, "rgb": [], "glow": [255, 190, 122], "sub": "Off"},
     {"name": "Aviral's bedroom", "lamps": [{"id": "aa0", "name": "bedside lamp left", "reachable": True, "on": True, "level": 70, "kelvin": 2200, "rgb": [], "glow": [255, 190, 122]},
                                 {"id": "aa1", "name": "bedside lamp right", "reachable": True, "on": True, "level": 70, "kelvin": 2200, "rgb": [], "glow": [255, 190, 122]},

@@ -511,7 +511,7 @@ class Room(QObject):
 
     @Property(str, constant=True)
     def here(self):
-        return self.cfg.get("here", "") or ("Living room" if self.demo else "")
+        return self.cfg.get("here", "") or ("Living Room" if self.demo else "")
 
     @Property(str, notify=statusChanged)
     def status(self):
@@ -855,7 +855,7 @@ class Room(QObject):
                     "think": {"state": "thinking", "stage": "think", "heard": q},
                     "speak": {"state": "speaking", "stage": "done", "heard": q, "reply": a, "line": a.lower(),
                               "card": "" if card in ("lights", "reminder", "none") else card,
-                              "lit": ["Living room"] if card == "lights" else [],
+                              "lit": ["Living Room"] if card == "lights" else [],
                               "reminded": "r1" if card == "reminder" else ""},
                     "error": {"state": "speaking", "stage": "error", "heard": q,
                               "reply": "Sorry, I couldn't reach my brain just now — try again in a moment."},

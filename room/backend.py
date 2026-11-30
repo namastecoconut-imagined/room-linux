@@ -651,6 +651,16 @@ class Room(QObject):
         self.lights.set_room(name, on=False)
 
     @Slot(str, str)
+    def roomPreset(self, name, preset):
+        """One of a room's presets: every lamp its own way."""
+        self.lights.apply_preset(name, preset)
+
+    @Slot(str, str)
+    def savePreset(self, name, preset):
+        """The room as it is now, kept as that preset."""
+        self.lights.save_preset(name, preset)
+
+    @Slot(str, str)
     def roomScene(self, name, scene):
         lv, k = self.ROOM_SCENES.get(scene, (60, 2700))
         self.lights.set_room(name, on=True, level=lv, kelvin=k)

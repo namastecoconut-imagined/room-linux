@@ -137,9 +137,9 @@ Item {
     }
 
     // ---------------------------------------------------------------- warmth
-    Mono { x: 44; y: 620; text: "Warmth"; color: Theme.w62 }
+    Mono { x: 44; y: 612; text: "Warmth"; color: Theme.w62 }
     Row {
-        x: 44; y: 650; spacing: 10
+        x: 44; y: 638; spacing: 10
         Repeater {
             model: rv.ks
             Press {
@@ -157,9 +157,9 @@ Item {
     }
 
     // ---------------------------------------------------------------- colour
-    Mono { x: 44; y: 722; text: "Colour"; color: Theme.w62 }
+    Mono { x: 44; y: 702; text: "Colour"; color: Theme.w62 }
     Row {
-        x: 44; y: 750; spacing: 14
+        x: 44; y: 728; spacing: 14
         Repeater {
             model: rv.cs
             Press {
@@ -176,24 +176,36 @@ Item {
         }
     }
 
-    // ---------------------------------------------------------------- the room's scenes
+    // ---------------------------------------------------------------- the room's presets (from the tablet): each sets
+    // every lamp its own way — tap to use; hold to keep the room as it is now in its place
+    Item {
+        x: 44; y: 796; width: 600; height: 20
+        visible: !rv.lamp
+        Mono { text: "Presets"; color: Theme.w62 }
+        Mono { anchors.right: parent.right; text: "Tap to use · hold to keep as it is now"; color: Theme.w42 }
+    }
     Row {
-        x: 44; y: 832; spacing: 30
+        x: 44; y: 824; spacing: 12
         visible: !rv.lamp
         Repeater {
-            model: ["Relax", "Read", "Movie", "Night"]
+            model: rv.r && rv.r.presets ? rv.r.presets : []
             Press {
-                width: sl.implicitWidth; height: sl.implicitHeight + 5; pressScale: 0.94
-                onTapped: room.roomScene(rv.name, modelData)
-                Mono { id: sl; text: modelData }
-                Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.45) }
+                width: 141; height: 64; pressScale: 0.96
+                onTapped: room.roomPreset(rv.name, modelData.name)
+                onHeld: room.savePreset(rv.name, modelData.name)
+                Rectangle { anchors.fill: parent; radius: 16; color: Qt.rgba(1, 1, 1, 0.11); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.08) }
+                Icon {
+                    x: 14; anchors.verticalCenter: parent.verticalCenter; size: 21; color: Qt.rgba(1, 1, 1, 0.9)
+                    name: modelData.name === "Read" ? "read" : modelData.name === "Movie" ? "movie" : modelData.name === "Wake up" ? "wake" : "moon"
+                }
+                T { x: 43; width: parent.width - 47; anchors.verticalCenter: parent.verticalCenter; text: modelData.name; font.pixelSize: 19; elide: Text.ElideRight }
             }
         }
     }
 
     // a lamp picked: back to the whole room, or that lamp on or off
     Row {
-        x: 44; y: 832; spacing: 30
+        x: 44; y: 824; spacing: 30
         visible: rv.lamp !== null
         Repeater {
             model: ["‹ Whole room", rv.on ? "Turn off" : "Turn on"]

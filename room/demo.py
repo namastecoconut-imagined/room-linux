@@ -91,3 +91,10 @@ def lyrics() -> list:
     from .lyrics import hook
     t0, gap = 80.0, 4.8
     return [{"t": t0 + i * gap, "end": t0 + (i + 1) * gap, "text": l, "hook": hook(l)} for i, l in enumerate(LYRICS)]
+
+# (checks) each room's presets, as room/lights.py makes them
+for _r in ROOMS:
+    _bed = any("bedside" in (l.get("name") or "").lower() for l in _r.get("lamps", []))
+    _r["presets"] = [{"name": n, "about": a, "saved": i == 1} for i, (n, a) in enumerate(
+        [("Wind down", ""), ("Read", ""), ("Movie", ""), ("Wake up", "")] if _bed else [("Relax", ""), ("Read", ""), ("Movie", ""), ("Night", "")])]
+

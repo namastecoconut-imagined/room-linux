@@ -30,6 +30,8 @@ def _log(*a):
     print("[alexa]", *a, file=sys.stderr, flush=True)
 STALE = 200              # s without a good read: the lamps count as not reachable
 K_MIN, K_MAX = 2200, 6500
+LEAN = False             # a change to a lamp that's on, sent without 'turn on' in front (_send_lean). Off until it's
+                         # been tried on the real lamps (python alexa.py --lean); Room sends the library's way.
 
 
 class Thing:
@@ -87,6 +89,7 @@ class AlexaLink:
         self.kept = False
         self._wait = READ_EVERY
         self._soon: list[float] = []
+        self._odd: set = set()
         for n in ("alexapy", "aiohttp.server", "authcaptureproxy"):
             logging.getLogger(n).setLevel(logging.CRITICAL)
 
@@ -297,21 +300,39 @@ class AlexaLink:
             if isinstance(v("brightness"), (int, float)):
                 t.dimming = int(v("brightness"))
             k, c = v("colorTemperatureInKelvin"), v("color")
-            col = isinstance(c, dict) and float(c.get("saturation") or 0) > 0.05
+            hue, sat = self._hs(t, c) if isinstance(c, dict) else (0.0, 0.0)
+            col = sat > 0.05
             # white or colour? Whichever the bulb reported later; a bulb that reports both together (the ZunPulse)
             # is taken to be as Room last set it, or coloured if Room hasn't.
             tk = (p.get("colorTemperatureInKelvin") or {}).get("timeOfSample") or ""
             tc = (p.get("color") or {}).get("timeOfSample") or ""
             if col and (tc > tk or (tc == tk and t.mode != "white")):
-                h = float(c.get("hue") or 0)
+                h = hue
                 if not (t.rgb and t.hue is not None and min(abs(h - t.hue), 360 - abs(h - t.hue)) < 4):
-                    r, g, b = colorsys.hsv_to_rgb(h / 360, float(c.get("saturation") or 0), 1)
+                    r, g, b = colorsys.hsv_to_rgb(h / 360, sat, 1)
                     t.rgb, t.hue = [round(r * 255), round(g * 255), round(b * 255)], None
                 t.temp = None
             elif isinstance(k, (int, float)) and k > 0:
                 t.temp, t.rgb, t.hue = max(K_MIN, min(K_MAX, int(k))), None, None
         self._save()                                 # (the library renews the sign-in as it goes: keep the new one)
         return True
+
+    def _hs(self, t, c):
+        """A lamp's colour as it reports it → hue 0–360, saturation 0–1. Alexa's own scale is that; the ZunPulse bulb
+        answered a 'blue' with numbers far outside it (the screen got a colour with a blue of -17850), so anything
+        out of range is brought in — and written to the log once, as reported, to see what scale it's really in."""
+        try:
+            h, s = float(c.get("hue") or 0), float(c.get("saturation") or 0)
+        except (TypeError, ValueError):
+            return 0.0, 0.0
+        if not (0 <= h <= 360 and 0 <= s <= 1):
+            if t.id not in self._odd:
+                self._odd.add(t.id)
+                _log(f"{t.name} reports its colour out of range: hue {c.get('hue')!r}, saturation {c.get('saturation')!r}, brightness {c.get('brightness')!r}")
+            if s > 1:
+                s = s / 100 if s <= 100 else 1.0
+            h, s = h % 360, max(0.0, min(1.0, s))
+        return h, s
 
     # ---------------------------------------------------------------- changing
     def apply(self, id_, on=None, level=None, kelvin=None, rgb=None):
@@ -320,7 +341,7 @@ class AlexaLink:
         t = self.things.get(id_)
         if not t:
             return None
-        kw = {}
+        kw, was_on = {}, t.on and t.reachable
         if t.kind == "plug":                          # a plug: on or off, nothing else
             if on is None:
                 return None
@@ -341,6 +362,8 @@ class AlexaLink:
                 t.rgb, t.temp, t.mode, t.hue, power = c, None, "colour", kw["color"][0], True
         t.on = power
         t.pending_until = time.time() + 8
+        if LEAN and kw and power and was_on:
+            kw["lean"] = True                         # (already on: the change alone — see send)
         return power, kw
 
     async def send(self, id_, power, kw) -> bool:
@@ -348,12 +371,56 @@ class AlexaLink:
         t = self.things.get(id_)
         if not t or not self.login:
             return False
-        ok = bool(await AlexaAPI.set_light_state_gql(self.login, t.id, power, endpoints=self.rows, **kw))
+        kw = dict(kw)
+        ok = False
+        if kw.pop("lean", False):
+            ok = await self._send_lean(t, kw)
+        if not ok:
+            ok = bool(await AlexaAPI.set_light_state_gql(self.login, t.id, power, endpoints=self.rows, **kw))
         now = time.time()
         self._soon = sorted(set(self._soon) | {now + s for s in AFTER_SET})
         if not ok:
             t.pending_until = 0                       # it didn't take: the next read says what the lamp is really doing
         return ok
+
+    async def _send_lean(self, t, kw) -> bool:
+        """A change to a lamp that's already on, without the library's 'turn on' in front of it. Each step of a
+        request is carried out one after another by the lamp's maker (on the ZunPulse bulb a second step added about
+        0.4 s), and turning on a lamp that's on is a step for nothing. False if it can't be done this way (the
+        library's own way is used then)."""
+        try:
+            from alexapy import AlexaAPI
+            from alexapy.helpers import get_json_value
+            from alexapy.smart_home_state import SET_ENDPOINT_FEATURES_MUTATION, endpoint_entity_ids, mutation_acknowledged
+            mapping = endpoint_entity_ids(self.rows, {t.id})
+            if len(mapping) != 1:
+                return False
+            eid = next(iter(mapping))
+            reqs = []
+            for feature, op, key, arg in (("brightness", "setBrightness", "brightness", "brightness"),
+                                          ("color", "setColor", "color", "color"),
+                                          ("colorTemperature", "setColorTemperature", "colorTemperatureInKelvin", "color_temperature")):
+                v = kw.get(arg)
+                if v is None:
+                    continue
+                if arg == "color":
+                    v = dict(zip(("hue", "saturation", "brightness"), v))
+                reqs.append({"endpointId": eid, "featureName": feature, "featureOperationName": op, "payload": {key: v}})
+            if not reqs:
+                return False
+            async with asyncio.timeout(8):
+                r = await AlexaAPI._static_request("post", self.login, "/nexus/v1/graphql", data={
+                    "operationName": "setEndpointFeatures", "query": SET_ENDPOINT_FEATURES_MUTATION,
+                    "variables": {"setEndpointFeaturesInput": {"featureControlRequests": reqs}}})
+                if r is None or isinstance(r, tuple) or not 200 <= r.status < 300:
+                    return False
+                body, valid = await get_json_value(r, None, dict)
+            return bool(valid and mutation_acknowledged(body, reqs))
+        except Exception as e:
+            if not getattr(self, "_lean_said", False):
+                self._lean_said = True
+                _log("a change without 'turn on' couldn't be sent that way:", type(e).__name__)
+            return False
 
     async def set(self, id_, on=None, level=None, kelvin=None, rgb=None) -> bool:
         a = self.apply(id_, on=on, level=level, kelvin=kelvin, rgb=rgb)
@@ -467,8 +534,10 @@ async def _try(folder, sign_in):
                 if kw is None:
                     print("  (don't know", repr(w) + ")"); continue
                 t0 = time.time()
+                was = t.on
                 ok = await link.set(t.id, **kw)
-                print(f"  Alexa {'took it' if ok else 'did NOT take it'} in {time.time() - t0:.1f} s. Reading the lamp back…")
+                print(f"  Alexa {'took it' if ok else 'did NOT take it'} in {time.time() - t0:.1f} s"
+                      + (" (the change alone, no 'turn on' first)" if LEAN and was and w else "") + ". Reading the lamp back…")
                 for wait in (2, 4):
                     await asyncio.sleep(wait)
                     t.pending_until = 0
@@ -485,6 +554,7 @@ async def _try(folder, sign_in):
 if __name__ == "__main__":
     import sys
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    LEAN = "--lean" in sys.argv
     try:
         asyncio.run(_try(args[0] if args else str(Path.home() / "room-alexa"), "--sign-in" in sys.argv))
     except KeyboardInterrupt:

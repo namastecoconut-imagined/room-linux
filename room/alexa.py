@@ -36,7 +36,7 @@ LEAN = False             # a change to a lamp that's on, sent without 'turn on' 
 
 class Thing:
     """One lamp or plug, shaped like a WiZ bulb (wiz.Bulb) so the rooms treat both alike."""
-    __slots__ = ("id", "name", "kind", "on", "dimming", "temp", "rgb", "seen", "pending_until", "mode", "hue", "key")
+    __slots__ = ("id", "name", "kind", "on", "dimming", "temp", "rgb", "seen", "pending_until", "mode", "hue", "key", "raw")
 
     def __init__(self, id_, name, kind):
         self.id, self.name, self.kind = id_, name, kind       # kind: "light" | "plug"
@@ -44,6 +44,7 @@ class Thing:
         self.seen = 0.0
         self.pending_until = 0.0     # a moment after Room changes it, reads don't put the old state back
         self.mode = None             # "white" | "colour": what Room last set (some bulbs report both at once)
+        self.raw = None              # its colour exactly as it last reported it (for looking into a bulb's own scale)
         self.key = None              # its id in Room (alexalights.key_of), once Room has given it one
         self.hue = None              # the hue Room last sent (while the lamp says that hue, .rgb stays the screen's colour)
 
@@ -300,6 +301,7 @@ class AlexaLink:
             if isinstance(v("brightness"), (int, float)):
                 t.dimming = int(v("brightness"))
             k, c = v("colorTemperatureInKelvin"), v("color")
+            t.raw = c
             hue, sat = self._hs(t, c) if isinstance(c, dict) else (0.0, 0.0)
             col = sat > 0.05
             # white or colour? Whichever the bulb reported later; a bulb that reports both together (the ZunPulse)
@@ -483,6 +485,8 @@ def _line(i, t):
         how = "on"
     else:
         how = f"on · {t.dimming}% · " + (f"colour {t.rgb}" if t.rgb else f"{t.temp or '?'}K")
+        if isinstance(t.raw, dict):
+            how += f"   (it reports: hue {t.raw.get('hue')}, saturation {t.raw.get('saturation')}, brightness {t.raw.get('brightness')})"
     return f"  {i}  {t.name:<28} {'plug ' if t.kind == 'plug' else 'bulb '} {how}"
 
 
@@ -517,7 +521,8 @@ async def _try(folder, sign_in):
             print(_line(i, t))
         print("\nTo try a lamp, type its number, then Enter:\n"
               "   2          switch lamp 2 on/off\n   2 40       lamp 2 to 40%\n   2 warm     candle · warm · neutral · cool · daylight\n"
-              "   2 blue     coral · amber · yellow · pink · violet · blue · mint · red · green\n   Enter alone to read again · q to finish\n")
+              "   2 blue     coral · amber · yellow · pink · violet · blue · mint · red · green\n"
+              "   2 hsv 240 1 1   a colour sent exactly: hue (0-360), saturation (0-1), brightness (0-1)\n   Enter alone to read again · q to finish\n")
         loop = asyncio.get_running_loop()
         while True:
             s = (await loop.run_in_executor(None, sys.stdin.readline))
@@ -529,6 +534,19 @@ async def _try(folder, sign_in):
                     print("  (a number from 1 to", len(things), "first)"); continue
                 t = things[int(a[0]) - 1]
                 w = a[1].lower() if len(a) > 1 else ""
+                if w == "hsv" and len(a) == 5:          # exactly these numbers, nothing adjusted
+                    from alexapy import AlexaAPI
+                    try:
+                        hsv = (float(a[2]), float(a[3]), float(a[4]))
+                    except ValueError:
+                        print("  (three numbers after hsv)"); continue
+                    t0 = time.time()
+                    ok = await AlexaAPI.set_light_state_gql(link.login, t.id, True, endpoints=link.rows, color=hsv)
+                    print(f"  sent hue {hsv[0]}, saturation {hsv[1]}, brightness {hsv[2]}: Alexa {'took it' if ok else 'did NOT take it'} in {time.time() - t0:.1f} s")
+                    t.hue = None
+                    for wait in (2, 4):
+                        await asyncio.sleep(wait); t.pending_until = 0; await link.read()
+                    print("   after 6 s:", _line(int(a[0]), t).strip()); continue
                 kw = {"on": not t.on} if not w else {"level": int(w)} if w.isdigit() else \
                      {"kelvin": WORDS[w]} if isinstance(WORDS.get(w), int) else {"rgb": WORDS[w]} if w in WORDS else None
                 if kw is None:

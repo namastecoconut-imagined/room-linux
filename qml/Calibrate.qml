@@ -11,6 +11,8 @@ Item {
     width: 1368; height: 912
     property var r: null                          // the room
     property bool open: false
+    property string first: ""                     // a lamp to start on (the one picked in the room, if any)
+    signal done()
     property var hexes: []                        // the screen's colour dots (RoomView.cs)
     readonly property var names: ["Coral", "Amber", "Yellow", "Pink", "Violet", "Blue", "Mint"]
     readonly property var bulbs: {
@@ -30,7 +32,11 @@ Item {
     visible: opacity > 0.001
     opacity: open ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: Theme.fadeMs } }
-    onOpenChanged: if (open) { li = Math.min(li, Math.max(0, bulbs.length - 1)); load(true) }
+    onOpenChanged: if (open) {
+        var k = -1
+        for (var i = 0; i < bulbs.length; i++) if (bulbs[i].id === first) k = i
+        li = k >= 0 ? k : Math.min(li, Math.max(0, bulbs.length - 1)); load(true)
+    }
 
     function load(show) {
         if (!bulb) return
@@ -189,7 +195,7 @@ Item {
                 onTapped: {
                     if (index === 0) { room.calSave(cal.bulb.id, cal.names[cal.ci], cal.h, cal.s); cal.kept = true; cal.changed = false }
                     else if (index === 1) { room.calReset(cal.bulb.id, cal.names[cal.ci]); cal.load(true) }
-                    else cal.open = false
+                    else cal.done()          // (RoomView closes it: setting open here would cut it loose from RoomView)
                 }
                 Rectangle {
                     anchors.fill: parent; radius: 16

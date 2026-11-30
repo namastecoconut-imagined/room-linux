@@ -18,14 +18,19 @@ Item {
     property bool cal: startScreen === "roomcal"   // the colour calibrator is up (checks: roomcal)
     property int shownPick: 0                      // (the name stays while it fades out)
     onPickChanged: if (pick > 0) shownPick = pick
-    onNameChanged: pick = startScreen.indexOf("roommap-") === 0 ? Number(startScreen.slice(8)) : 0     // (checks: roommap-<n>)
+    onNameChanged: { pick = startScreen.indexOf("roommap-") === 0 ? Number(startScreen.slice(8))
+                          : startScreen.indexOf("roompick-") === 0 ? Number(startScreen.slice(9)) : 0     // (checks: roommap-<n>, roompick-<n>)
+                     cal = startScreen === "roomcal" }
     // (checks: roommapdemo — picks lamp 1, then 5, then the whole room again)
     Timer {
         running: startScreen === "roommapdemo"; interval: 2200; repeat: true
         property int i: 0
         onTriggered: { rv.pick = [1, 5, 0][i % 3]; i++ }
     }
-    readonly property var lamp: mapped && pick > 0 ? rmap.bulb(pick) : null
+    // the lamp picked: in the drawing, or (a room without one) from the lamp list — a bulb, not a plug (a plug has
+    // nothing to set but on and off, and its row does that)
+    readonly property var lamp: pick <= 0 ? null : mapped ? rmap.bulb(pick)
+                                : r && r.lamps && pick <= r.lamps.length && r.lamps[pick - 1].plug !== true ? r.lamps[pick - 1] : null
     readonly property bool on: lamp ? rmap.lit(lamp) : r ? r.on > 0 : false
     readonly property int level: lamp ? (rmap.lit(lamp) ? lamp.level : 0) : r && r.on > 0 ? r.level : 0
 
@@ -62,7 +67,11 @@ Item {
         opacity: rv.lamp ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.fadeMs } }
         Mono { anchors.baseline: ln.baseline; text: "Lamp " + rv.shownPick; color: Theme.w62 }
-        T { id: ln; text: rv.shownPick > 0 && rmap.has ? rmap.map.lamps[rv.shownPick - 1].name : ""; font.pixelSize: 34; color: "white" }
+        T {
+            id: ln; font.pixelSize: 34; color: "white"
+            text: rv.shownPick <= 0 ? "" : rmap.has ? rmap.map.lamps[rv.shownPick - 1].name
+                  : rv.r && rv.r.lamps && rv.shownPick <= rv.r.lamps.length ? rv.r.lamps[rv.shownPick - 1].name : ""
+        }
     }
     Row {
         visible: !rv.mapped
@@ -162,7 +171,7 @@ Item {
     // each lamp's own colours, matched by eye (Calibrate.qml): a bulb's blue isn't another bulb's blue
     Press {
         x: 644 - width; y: 696; width: cl.implicitWidth; height: cl.implicitHeight + 6; pressScale: 0.94
-        reachTop: 10; reachBottom: 8; reachLeft: 14
+        reachTop: 14; reachBottom: 6; reachLeft: 30; reachRight: 30
         onTapped: rv.cal = true
         Mono { id: cl; text: "Calibrate ›"; color: Theme.w62 }
     }
@@ -231,7 +240,7 @@ Item {
         visible: !rv.mapped
         x: 744; y: 524; width: 580; height: 20
         Mono { text: "Lamps"; color: Theme.w62 }
-        Mono { anchors.right: parent.right; text: rv.r && rv.r.note ? rv.r.note : "Tap to switch · drag to dim"; color: Theme.w62 }
+        Mono { anchors.right: parent.right; text: rv.r && rv.r.note ? rv.r.note : "Tap a lamp to pick it · drag to dim"; color: Theme.w62 }
     }
     // where the cats can be: the big percentage's tops, the brightness line (clear of its label), each lamp's line
     // (lying down only: the rows are close), and the bottom edge under the lamps
@@ -260,12 +269,20 @@ Item {
             readonly property real gap: Math.min(62, (888 - 560) / Math.max(1, rv.r.lamps.length))
             x: 744; y: 560 + index * gap; width: 580; height: 52
             readonly property int lv: modelData.on ? modelData.level : 0
-            opacity: lv > 0 ? 1 : 0.5
+            readonly property bool picked: rv.lamp !== null && rv.pick === index + 1
+            // picked: it alone at full; the rest step back. Otherwise lit ones full, off ones dim.
+            opacity: rv.lamp !== null ? (picked ? 1 : 0.35) : lv > 0 ? 1 : 0.5
             Behavior on opacity { NumberAnimation { duration: 400 } }
+            Rectangle {                                  // the picked one's mark
+                x: -22; anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4
+                color: "white"; opacity: lamp.picked ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.fadeMs } }
+            }
             Press {
                 width: 200; height: parent.height; pressScale: 0.97
+                reachLeft: 30
                 enabled: modelData.reachable !== false
-                onTapped: room.toggleLamp(modelData.id)
+                onTapped: modelData.plug === true ? room.toggleLamp(modelData.id) : rv.pick = (rv.pick === index + 1 ? 0 : index + 1)
                 T { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 8; text: modelData.name; font.pixelSize: 22; color: "white" }
             }
             // a lamp on a smart plug: on or off, so no line to drag — the whole row switches it
@@ -306,5 +323,5 @@ Item {
             }
         }
     }
-    Calibrate { id: calv; z: 50; r: rv.r; hexes: rv.cs; open: rv.cal; onOpenChanged: if (!open) rv.cal = false }
+    Calibrate { id: calv; z: 50; r: rv.r; hexes: rv.cs; open: rv.cal; onDone: rv.cal = false; first: rv.lamp ? rv.lamp.id : "" }
 }

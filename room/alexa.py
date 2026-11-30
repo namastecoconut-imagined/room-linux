@@ -36,7 +36,7 @@ LEAN = False             # a change to a lamp that's on, sent without 'turn on' 
 
 class Thing:
     """One lamp or plug, shaped like a WiZ bulb (wiz.Bulb) so the rooms treat both alike."""
-    __slots__ = ("id", "name", "kind", "on", "dimming", "temp", "rgb", "seen", "pending_until", "mode", "hue", "key", "raw")
+    __slots__ = ("id", "name", "kind", "on", "dimming", "temp", "rgb", "seen", "pending_until", "mode", "key", "raw", "echo", "before", "set_at")
 
     def __init__(self, id_, name, kind):
         self.id, self.name, self.kind = id_, name, kind       # kind: "light" | "plug"
@@ -46,7 +46,10 @@ class Thing:
         self.mode = None             # "white" | "colour": what Room last set (some bulbs report both at once)
         self.raw = None              # its colour exactly as it last reported it (for looking into a bulb's own scale)
         self.key = None              # its id in Room (alexalights.key_of), once Room has given it one
-        self.hue = None              # the hue Room last sent (while the lamp says that hue, .rgb stays the screen's colour)
+        # a colour Room set stays the screen's own colour (.rgb) for as long as the lamp keeps reporting what it
+        # reported once the change had landed (.echo) — whatever numbers and scale that is. A different report later
+        # means it was changed elsewhere (voice, the app), and then the lamp's own colour is shown.
+        self.echo, self.before, self.set_at = None, None, 0.0
 
     @property
     def mac(self):                   # (the rooms key lamps by this)
@@ -309,13 +312,15 @@ class AlexaLink:
             tk = (p.get("colorTemperatureInKelvin") or {}).get("timeOfSample") or ""
             tc = (p.get("color") or {}).get("timeOfSample") or ""
             if col and (tc > tk or (tc == tk and t.mode != "white")):
-                h = hue
-                if not (t.rgb and t.hue is not None and min(abs(h - t.hue), 360 - abs(h - t.hue)) < 4):
-                    r, g, b = colorsys.hsv_to_rgb(h / 360, sat, 1)
-                    t.rgb, t.hue = [round(r * 255), round(g * 255), round(b * 255)], None
+                cur = (c.get("hue"), c.get("saturation"))
+                if t.set_at and t.rgb and t.echo is None and (cur != t.before or now - t.set_at > 30):
+                    t.echo = cur                     # (the change has landed: this is how the lamp says that colour)
+                if not (t.set_at and t.rgb and (t.echo is None or t.echo == cur)):
+                    r, g, b = colorsys.hsv_to_rgb(hue / 360, sat, 1)
+                    t.rgb, t.set_at, t.echo = [round(r * 255), round(g * 255), round(b * 255)], 0.0, None
                 t.temp = None
             elif isinstance(k, (int, float)) and k > 0:
-                t.temp, t.rgb, t.hue = max(K_MIN, min(K_MAX, int(k))), None, None
+                t.temp, t.rgb, t.set_at = max(K_MIN, min(K_MAX, int(k))), None, 0.0
         self._save()                                 # (the library renews the sign-in as it goes: keep the new one)
         return True
 
@@ -337,9 +342,11 @@ class AlexaLink:
         return h, s
 
     # ---------------------------------------------------------------- changing
-    def apply(self, id_, on=None, level=None, kelvin=None, rgb=None):
+    def apply(self, id_, on=None, level=None, kelvin=None, rgb=None, hs=None):
         """What a change comes to for this lamp: shown at once (the lamp's own answer follows), and → (power, the
-        request's details) to send. None if there's nothing to send. No waiting: safe from any thread."""
+        request's details) to send. None if there's nothing to send. No waiting: safe from any thread.
+        hs: the (hue 0–360, saturation 0–1) to send for this colour instead of working it out from rgb — a lamp's
+        own calibration (Lights). rgb is still what the screen shows."""
         t = self.things.get(id_)
         if not t:
             return None
@@ -354,14 +361,18 @@ class AlexaLink:
                 kw["brightness"] = max(1, min(100, int(level))); t.dimming = kw["brightness"]; power = True
             if kelvin is not None:
                 kw["color_temperature"] = max(K_MIN, min(K_MAX, int(kelvin)))
-                t.temp, t.rgb, t.mode, t.hue, power = kw["color_temperature"], None, "white", None, True
+                t.temp, t.rgb, t.mode, t.set_at, power = kw["color_temperature"], None, "white", 0.0, True
             elif rgb is not None:
                 c = [max(0, min(255, int(x))) for x in rgb]
-                h, s, _ = colorsys.rgb_to_hsv(*(x / 255 for x in c))
-                # the screen's colours are soft mixes; a bulb sent one comes out pale. Sent at full strength in the
-                # same hue (as the WiZ bulbs are), and the lamp keeps the screen's colour for as long as it says that hue
-                kw["color"] = (round(h * 360, 1), 1.0 if s > 0.35 else round(s, 3), 1.0)
-                t.rgb, t.temp, t.mode, t.hue, power = c, None, "colour", kw["color"][0], True
+                if hs is not None:
+                    kw["color"] = (round(float(hs[0]) % 360, 1), round(max(0.0, min(1.0, float(hs[1]))), 3), 1.0)
+                else:
+                    h, s = colorsys.rgb_to_hsv(*(x / 255 for x in c))[:2]
+                    # the screen's colours are soft mixes; a bulb sent one comes out pale. Sent at full strength in
+                    # the same hue (as the WiZ bulbs are)
+                    kw["color"] = (round(h * 360, 1), 1.0 if s > 0.35 else round(s, 3), 1.0)
+                t.before = (t.raw.get("hue"), t.raw.get("saturation")) if isinstance(t.raw, dict) else None
+                t.rgb, t.temp, t.mode, t.echo, t.set_at, power = c, None, "colour", None, time.time(), True
         t.on = power
         t.pending_until = time.time() + 8
         if LEAN and kw and power and was_on:
@@ -424,8 +435,8 @@ class AlexaLink:
                 _log("a change without 'turn on' couldn't be sent that way:", type(e).__name__)
             return False
 
-    async def set(self, id_, on=None, level=None, kelvin=None, rgb=None) -> bool:
-        a = self.apply(id_, on=on, level=level, kelvin=kelvin, rgb=rgb)
+    async def set(self, id_, on=None, level=None, kelvin=None, rgb=None, hs=None) -> bool:
+        a = self.apply(id_, on=on, level=level, kelvin=kelvin, rgb=rgb, hs=hs)
         if a is None:
             return False
         self.on_change()
@@ -542,8 +553,8 @@ async def _try(folder, sign_in):
                         print("  (three numbers after hsv)"); continue
                     t0 = time.time()
                     ok = await AlexaAPI.set_light_state_gql(link.login, t.id, True, endpoints=link.rows, color=hsv)
+                    t.set_at = 0.0
                     print(f"  sent hue {hsv[0]}, saturation {hsv[1]}, brightness {hsv[2]}: Alexa {'took it' if ok else 'did NOT take it'} in {time.time() - t0:.1f} s")
-                    t.hue = None
                     for wait in (2, 4):
                         await asyncio.sleep(wait); t.pending_until = 0; await link.read()
                     print("   after 6 s:", _line(int(a[0]), t).strip()); continue

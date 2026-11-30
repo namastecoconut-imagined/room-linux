@@ -15,6 +15,7 @@ Item {
     // picked in it takes the controls below (brightness, warmth, colour) for itself alone
     readonly property bool mapped: rmap.has
     property int pick: 0
+    property bool cal: startScreen === "roomcal"   // the colour calibrator is up (checks: roomcal)
     property int shownPick: 0                      // (the name stays while it fades out)
     onPickChanged: if (pick > 0) shownPick = pick
     onNameChanged: pick = startScreen.indexOf("roommap-") === 0 ? Number(startScreen.slice(8)) : 0     // (checks: roommap-<n>)
@@ -158,6 +159,13 @@ Item {
 
     // ---------------------------------------------------------------- colour
     Mono { x: 44; y: 702; text: "Colour"; color: Theme.w62 }
+    // each lamp's own colours, matched by eye (Calibrate.qml): a bulb's blue isn't another bulb's blue
+    Press {
+        x: 644 - width; y: 696; width: cl.implicitWidth; height: cl.implicitHeight + 6; pressScale: 0.94
+        reachTop: 10; reachBottom: 8; reachLeft: 14
+        onTapped: rv.cal = true
+        Mono { id: cl; text: "Calibrate ›"; color: Theme.w62 }
+    }
     Row {
         x: 44; y: 728; spacing: 14
         Repeater {
@@ -298,4 +306,5 @@ Item {
             }
         }
     }
+    Calibrate { id: calv; z: 50; r: rv.r; hexes: rv.cs; open: rv.cal; onOpenChanged: if (!open) rv.cal = false }
 }

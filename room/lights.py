@@ -70,6 +70,23 @@ def screen_of(c):
     return list(COLOURS[n]) if n else list(c)
 
 
+def swatch_of(c):
+    """The screen colour this is (its name), or None for a colour that isn't one of the swatches."""
+    return _nearest(c, COLOURS, within=9) if c is not None else None
+
+
+def hs_rgb(h, s):
+    import colorsys
+    r, g, b = colorsys.hsv_to_rgb((float(h) % 360) / 360, max(0.0, min(1.0, float(s))), 1)
+    return [round(r * 255), round(g * 255), round(b * 255)]
+
+
+def rgb_hs(c):
+    import colorsys
+    h, s, _ = colorsys.rgb_to_hsv(*(max(0, min(255, int(v))) / 255 for v in c))
+    return [round(h * 360, 1), round(s, 3)]
+
+
 def colour_name(c) -> str:
     best, bd = "Colour", 10 ** 9
     for n, x in COLOURS.items():
@@ -100,10 +117,51 @@ class Lights(QObject):
         self.alexa = AlexaClient([d.get("alexa") or d.get("name", "") for d in devices if d.get("type") == "alexa"])
         self.alexa.changed.connect(self.changed)
         self._saved = State("presets").read()          # the presets kept over (room → [{name, lamps}])
+        # each lamp's own colours (the calibrator on the Room screen): lamp id → {swatch name: [hue, strength]} —
+        # what that lamp is sent for that dot, set by eye. A lamp without one gets the standard (cal_get).
+        self._cal = State("colours").read()
 
     def start(self):
         self.wiz.start()
         self.alexa.start()
+
+    # ---------------------------------------------------------------- each lamp's own colours
+    def cal_get(self, id_: str, name: str) -> list:
+        """→ [hue 0–360, strength 0–1, kept?]: what this lamp is sent for this swatch."""
+        mine = (self._cal.get(id_) or {}).get(name)
+        if mine:
+            return [float(mine[0]), float(mine[1]), True]
+        if name not in COLOURS:
+            return [0.0, 1.0, False]
+        if str(id_).startswith("ax-"):                # an Alexa bulb: the swatch's hue, full strength
+            h, s = rgb_hs(COLOURS[name])
+            return [h, 1.0 if s > 0.35 else s, False]
+        return rgb_hs(BULB[name]) + [False]            # a WiZ bulb: the colours tuned on the bedroom lamps
+
+    def cal_try(self, id_: str, h: float, s: float, name: str = "") -> bool:
+        """Send this lamp exactly this (while it's being matched by eye). The screen shows the swatch being set."""
+        b = self._by_id(id_)
+        if not b or self._plug(b):
+            return False
+        if hasattr(b, "kind"):
+            self.alexa.set(id_, rgb=COLOURS.get(name) or hs_rgb(h, s), hs=(h, s))
+        else:
+            self.wiz.set(b.mac, rgb=hs_rgb(h, s))
+        self.changed.emit()
+        return True
+
+    def cal_save(self, id_: str, name: str, h: float, s: float):
+        if name in COLOURS and id_:
+            self._cal.setdefault(id_, {})[name] = [round(float(h) % 360, 1), round(max(0.0, min(1.0, float(s))), 3)]
+            State("colours").write(self._cal)
+            self.changed.emit()
+
+    def cal_reset(self, id_: str, name: str):
+        if (self._cal.get(id_) or {}).pop(name, None) is not None:
+            if not self._cal[id_]:
+                del self._cal[id_]
+            State("colours").write(self._cal)
+            self.changed.emit()
 
     # ---------------------------------------------------------------- a lamp, whichever kind
     @staticmethod
@@ -125,26 +183,32 @@ class Lights(QObject):
     def _plug(b) -> bool:
         return getattr(b, "kind", "light") == "plug"
 
-    @staticmethod
-    def _shown(b):
+    def _shown(self, b):
         """Its colour as the screen shows it (a WiZ bulb's is the tuned one it was sent)."""
         if not b.rgb:
             return None
-        return list(b.rgb) if hasattr(b, "kind") else screen_of(list(b.rgb))
+        if hasattr(b, "kind"):
+            return list(b.rgb)
+        for name, hs in (self._cal.get(b.mac) or {}).items():       # one of this lamp's own calibrated colours
+            if name in COLOURS and sum(abs(x - y) for x, y in zip(hs_rgb(*hs), b.rgb)) <= 6:
+                return list(COLOURS[name])
+        return screen_of(list(b.rgb))
 
     def _put(self, id_: str, on=None, level=None, kelvin=None, rgb=None) -> bool:
         b = self._by_id(id_)
         if not b:
             return False
+        name = swatch_of(rgb) if rgb is not None else None
+        mine = (self._cal.get(b.mac) or {}).get(name) if name else None       # this lamp's own numbers for that dot
         if hasattr(b, "kind"):
             if self._plug(b):                        # a plug: on or off only (a level or a colour passes it by)
                 if on is None:
                     return False
                 self.alexa.set(id_, on=on)
             else:
-                self.alexa.set(id_, on=on, dimming=level, kelvin=kelvin, rgb=rgb)
+                self.alexa.set(id_, on=on, dimming=level, kelvin=kelvin, rgb=rgb, hs=tuple(mine) if mine else None)
         else:
-            self.wiz.set(b.mac, on=on, dimming=level, kelvin=kelvin, rgb=bulb_of(rgb))
+            self.wiz.set(b.mac, on=on, dimming=level, kelvin=kelvin, rgb=hs_rgb(*mine) if mine else bulb_of(rgb))
         return True
 
     # ---------------------------------------------------------------- presets

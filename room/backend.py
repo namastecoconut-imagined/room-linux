@@ -658,6 +658,27 @@ class Room(QObject):
     def setLampColour(self, mac, r, g, b):
         self.lights.set_lamps([mac], on=True, rgb=[r, g, b])
 
+    # each lamp's own colours (the calibrator on the Room screen: qml/Calibrate.qml)
+    @Slot(str, str, result="QVariantList")
+    def calGet(self, lamp, colour):
+        """[hue, strength, kept?] — what this lamp is sent for this dot."""
+        return self.lights.cal_get(lamp, colour)
+
+    @Slot(str, str, float, float)
+    def calTry(self, lamp, colour, h, s):
+        if not self.demo:
+            self.lights.cal_try(lamp, h, s, colour)
+
+    @Slot(str, str, float, float)
+    def calSave(self, lamp, colour, h, s):
+        if not self.demo:
+            self.lights.cal_save(lamp, colour, h, s)
+
+    @Slot(str, str)
+    def calReset(self, lamp, colour):
+        if not self.demo:
+            self.lights.cal_reset(lamp, colour)
+
     @Slot(str)
     def roomOff(self, name):
         """A room's lights off (its brightness line dragged right down)."""

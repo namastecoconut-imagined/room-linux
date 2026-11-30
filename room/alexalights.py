@@ -68,11 +68,11 @@ class AlexaClient(QObject):
             _log("couldn't make the helper threads:", repr(e))
         self.loop.run_until_complete(self.link.run())
 
-    def set(self, key: str, on=None, dimming=None, kelvin=None, rgb=None):
+    def set(self, key: str, on=None, dimming=None, kelvin=None, rgb=None, hs=None):
         t = self.bulbs.get(key)
         if not t or not self.loop:
             return
-        a = self.link.apply(t.id, on=on, level=dimming, kelvin=kelvin, rgb=rgb)      # shown at once
+        a = self.link.apply(t.id, on=on, level=dimming, kelvin=kelvin, rgb=rgb, hs=hs)      # shown at once
         if a is None:
             return
         with self._lock:                                 # a slider being dragged: only the latest is sent

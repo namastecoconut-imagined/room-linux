@@ -616,6 +616,17 @@ class Room(QObject):
     @Slot(str)
     def deleteReminder(self, rid): self._things.delete_reminder(rid)
 
+    @Slot(str, str)
+    def snoozeReminder(self, rid, how):
+        """"hour": back in an hour; "tomorrow": tomorrow at 9."""
+        import datetime as _dt
+        if how == "tomorrow":
+            d = _dt.datetime.combine(_dt.date.today() + _dt.timedelta(days=1), _dt.time(9, 0))
+            due = d.timestamp()
+        else:
+            due = time.time() + 3600
+        self._things.snooze_reminder(rid, due)
+
     @Slot()
     def stopAlert(self): self._things.stop_alert()
 

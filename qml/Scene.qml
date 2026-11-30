@@ -940,7 +940,7 @@ Item {
             }
         }
     }
-    // top bar, left: Home · Alarms · Weather · Reminders · Scenes
+    // top bar, left: Home · Clock · Weather · Reminders · Scenes
     Mover {
         id: nav
         order: 13
@@ -952,14 +952,14 @@ Item {
             id: navR
             spacing: 20; height: 44
             Mono { anchors.verticalCenter: parent.verticalCenter; text: "Home"; rightPadding: 8 }
-            Btn { text: "Alarms"; onTapped: sc.openClock() }
+            Btn { text: "Clock"; onTapped: sc.openClock() }
             Btn { text: "Weather"; onTapped: sc.openWeather() }
             Btn { text: "Reminders"; onTapped: sc.openReminders() }
             Btn { text: "Scenes"; onTapped: sc.sheet = "scenes" }
             Btn { text: "Pixel"; onTapped: sc.openPixel() }
         }
     }
-    // top bar, right: All off · Dim · Night · the mic · settings
+    // top bar, right: the mic · settings (the lights' All off is with the lights now, as on the tablet)
     Mover {
         id: ctl
         order: 14
@@ -971,9 +971,6 @@ Item {
             id: ctlR
             anchors.right: parent.right
             spacing: 12; height: 44
-            Btn { text: "All off"; onTapped: room.allOff() }
-            Btn { text: "Dim"; onTapped: room.dimAll() }
-            Btn { text: "Night"; onTapped: room.night() }
             // (boxes a little wider than what's drawn, so the gaps read as the design's 28 px)
             Orb {
                 anchors.verticalCenter: parent.verticalCenter; width: 40; height: 44
@@ -1059,6 +1056,7 @@ Item {
         opacity: sc.hV ? 1 : 0
         width: 180; height: 20
         Mono { color: Theme.w62; text: "Lights" }
+        Btn { anchors.right: parent.right; anchors.rightMargin: -8; anchors.verticalCenter: parent.verticalCenter; text: "All off"; onTapped: room.allOff() }
     }
     Repeater {
         model: sc.rooms

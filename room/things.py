@@ -228,6 +228,13 @@ class Things(QObject):
                 r["doneAt"] = time.time() if r["done"] else 0
         self._save()
 
+    def snooze_reminder(self, rid, due):
+        """Moved on (the Reminders card's "In 1 hour" / "Tomorrow"): it goes off again then."""
+        for r in self.reminders:
+            if r["id"] == rid:
+                r["due"], r["fired"], r["done"] = float(due), False, False
+        self._save()
+
     def delete_reminder(self, rid):
         self.reminders = [r for r in self.reminders if r["id"] != rid]
         self._save()

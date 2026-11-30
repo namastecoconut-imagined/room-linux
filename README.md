@@ -67,10 +67,10 @@ journalctl --user -u room -f                                          # live log
 | `qml/Scene.qml` | Home, the player, standby and a room as one scene: each piece glides to where the view puts it |
 | `qml/Field.qml` + `shaders/field.frag` | the background: four soft lights in the cover's colours, drifting, swelling with sound (GPU shader) |
 | `qml/StandbyWords.qml` | music standby's giant drifting words, blurred sideways |
-| `qml/RoomView.qml` · `qml/Sheet.qml` | one room's controls · the scenes, speakers and library sheets |
+| `qml/RoomView.qml` · `qml/Sheet.qml` | one room's controls, with its four presets (tap to use, hold to keep the room as it is now: `~/.local/state/room/presets.json`) · the scenes, speakers and library sheets |
 | `qml/ClockView.qml` | the Clock screen: next alarm, timers, alarms, the alarm editor sheet |
 | `qml/WeatherView.qml` | the Weather screen: now, the rain to expect, the next 12 hours as one line, three days |
-| `qml/RemindersView.qml` | the Reminders screen: two columns (tap to tick, hold to delete); new ones are asked for (the assistant) |
+| `qml/RemindersView.qml` | the Reminders screen: the next one large on a card (Done · In 1 hour · Tomorrow), the rest beside it (tap to tick, hold to delete); new ones are asked for (the assistant) |
 | `qml/SettingsView.qml` | the Settings screen: brightness, Wi-Fi (join with a password), Bluetooth, web browser / desktop / shut down (asks first); More settings (a sheet): the cats, clock & night, standby, sound, updates |
 | `qml/Keyboard.qml` | the on-screen keyboard (the Wi-Fi password): rises when a text box is typed in, lifts the sheet above it |
 | `qml/VolumeHud.qml` | the volume buttons' capsule |

@@ -12,6 +12,10 @@ if [ -z "${ROOM_NO_PULL:-}" ]; then
 fi
 # the exact versions Room is tested with (requirements.lock); nothing newer sneaks in on an update
 if [ -f requirements.lock ]; then "$HERE/.venv/bin/pip" install -q -r requirements.lock; else "$HERE/.venv/bin/pip" install -q -r requirements.txt; fi
+# lamps only Alexa reaches (the living room's): its library, only if config.json has such a lamp. Never stops an update.
+if [ -f requirements-alexa.lock ] && grep -q '"type": *"alexa"' "$HOME/.config/room/config.json" 2>/dev/null; then
+  "$HERE/.venv/bin/pip" install -q -r requirements-alexa.lock || echo "room-update: couldn't install Alexa support (the living room's lamps won't answer); the rest carries on"
+fi
 # the old voice assistant is gone: its Python, models and state go too
 if [ -d "$HERE/voice" ] && [ -z "$(git ls-files voice)" ]; then rm -rf "$HERE/voice"; fi
 rm -rf "$HOME/.local/share/room/voice" "$HOME/.local/state/room/wake-paused"

@@ -1,7 +1,15 @@
 """Rooms of named lights from config.json, and what the screen shows for each room.
-Commands take a room (or every room), like the iPhone panel's 'one room / all lights' calls."""
+Commands take a room (or every room), like the iPhone panel's 'one room / all lights' calls.
+
+A lamp in config.json is one of:
+  {"type": "wiz",   "name": "Bench lamp", "mac": "…", "ip": "…"}       a WiZ bulb, spoken to on the home network
+  {"type": "alexa", "name": "Tripod lamp", "alexa": "Living Room Tripod Lamp"}
+                                                                        a bulb or a plug only Alexa reaches, by its name
+                                                                        in the Alexa app (room/alexa.py). A plug is on
+                                                                        or off: no level, warmth or colour."""
 from PySide6.QtCore import QObject, Signal
 
+from .alexalights import AlexaClient, key_of
 from .config import State
 from .wiz import WizClient, norm_mac
 
@@ -10,6 +18,7 @@ from .wiz import WizClient, norm_mac
 # in its place (kept in presets.json, per room); until then a preset is its default.
 PLAIN = [("Relax", "45%, warm", 45, 2200), ("Read", "90%, neutral", 90, 4000), ("Movie", "15%, warm", 15, 2200),
          ("Night", "5%, candle", 5, 2200)]
+PLUGS_OFF = ("Movie", "Night")       # a lamp on a plug can't be turned down: in these two it's off
 BEDROOM = [("Wind down", "Bedside lamps low, candle"), ("Read", "Left lamp bright, the rest low"),
            ("Movie", "Bench lamp violet, the rest off"), ("Wake up", "Every lamp, daylight")]
 
@@ -88,17 +97,63 @@ class Lights(QObject):
         devices = [d for r in self.rooms for d in r.get("devices", [])]
         self.wiz = WizClient([d.get("ip", "") for d in devices if d.get("type") == "wiz"])
         self.wiz.changed.connect(self.changed)
+        self.alexa = AlexaClient([d.get("alexa") or d.get("name", "") for d in devices if d.get("type") == "alexa"])
+        self.alexa.changed.connect(self.changed)
         self._saved = State("presets").read()          # the presets kept over (room → [{name, lamps}])
 
     def start(self):
         self.wiz.start()
+        self.alexa.start()
+
+    # ---------------------------------------------------------------- a lamp, whichever kind
+    @staticmethod
+    def _id(d: dict) -> str:
+        if d.get("type") == "alexa":
+            return key_of(d.get("alexa") or d.get("name", ""))
+        return norm_mac(d.get("mac", "")) if d.get("type") == "wiz" else ""
+
+    def _of(self, d: dict):
+        """The lamp as last heard from (a wiz.Bulb or an alexa.Thing), or None."""
+        if d.get("type") == "alexa":
+            return self.alexa.bulbs.get(self._id(d))
+        return self.wiz.bulbs.get(self._id(d)) if d.get("type") == "wiz" else None
+
+    def _by_id(self, id_: str):
+        return self.alexa.bulbs.get(id_) if str(id_).startswith("ax-") else self.wiz.bulbs.get(norm_mac(id_))
+
+    @staticmethod
+    def _plug(b) -> bool:
+        return getattr(b, "kind", "light") == "plug"
+
+    @staticmethod
+    def _shown(b):
+        """Its colour as the screen shows it (a WiZ bulb's is the tuned one it was sent)."""
+        if not b.rgb:
+            return None
+        return list(b.rgb) if hasattr(b, "kind") else screen_of(list(b.rgb))
+
+    def _put(self, id_: str, on=None, level=None, kelvin=None, rgb=None) -> bool:
+        b = self._by_id(id_)
+        if not b:
+            return False
+        if hasattr(b, "kind"):
+            if self._plug(b):                        # a plug: on or off only (a level or a colour passes it by)
+                if on is None:
+                    return False
+                self.alexa.set(id_, on=on)
+            else:
+                self.alexa.set(id_, on=on, dimming=level, kelvin=kelvin, rgb=rgb)
+        else:
+            self.wiz.set(b.mac, on=on, dimming=level, kelvin=kelvin, rgb=bulb_of(rgb))
+        return True
 
     # ---------------------------------------------------------------- presets
     def presets(self, room: dict) -> list[dict]:
         """→ [{name, about, saved, lamps: {mac: [on, level, kelvin, r, g, b]}}] (r < 0: no colour)."""
-        devs = [d for d in room.get("devices", []) if d.get("type") == "wiz" and d.get("mac")]
-        macs = [norm_mac(d["mac"]) for d in devs]
+        devs = [d for d in room.get("devices", []) if self._id(d)]
+        macs = [self._id(d) for d in devs]
         names = [(d.get("name") or "").lower() for d in devs]
+        plugs = {self._id(d) for d in devs if self._plug(self._of(d))}
         bed = any("bedside" in n for n in names)
         saved = {p.get("name"): p for p in (self._saved.get(room.get("name", "")) or [])}
         out = []
@@ -117,7 +172,8 @@ class Lights(QObject):
                         lamps[mac] = [1, 100, 6500, -1, 0, 0]
             else:
                 name, about, lv, k = PLAIN[i]
-                lamps = {mac: [1, lv, k, -1, 0, 0] for mac in macs}
+                lamps = {mac: ([0 if name in PLUGS_OFF else 1, 0, 0, -1, 0, 0] if mac in plugs else [1, lv, k, -1, 0, 0])
+                         for mac in macs}
             p = {"name": name, "about": about, "saved": False, "lamps": lamps}
             if name in saved:
                 p.update(about="Saved · as you set it", saved=True, lamps=dict(saved[name].get("lamps") or {}))
@@ -130,6 +186,8 @@ class Lights(QObject):
             for mac, x in ((p or {}).get("lamps") or {}).items():
                 if not x[0]:
                     self.set_lamps([mac], on=False)
+                elif self._plug(self._by_id(mac)):
+                    self.set_lamps([mac], on=True)
                 elif x[3] >= 0:
                     self.set_lamps([mac], on=True, level=x[1], rgb=x[3:6])
                 else:
@@ -141,7 +199,7 @@ class Lights(QObject):
         for r in self._targets(room_name):
             lamps = {}
             for b in self._bulbs(r):
-                c = screen_of(b.rgb) if b.rgb else None
+                c = self._shown(b)
                 lamps[b.mac] = [1 if (b.reachable and b.on) else 0, b.dimming, 0 if c else (b.temp or 2700),
                                 c[0] if c else -1, c[1] if c else 0, c[2] if c else 0]
             mine = [p for p in (all_.get(r.get("name", "")) or []) if p.get("name") != name]
@@ -151,10 +209,9 @@ class Lights(QObject):
 
     def _bulbs(self, room: dict):
         for d in room.get("devices", []):
-            if d.get("type") == "wiz":
-                b = self.wiz.bulbs.get(norm_mac(d.get("mac", "")))
-                if b:
-                    yield b
+            b = self._of(d)
+            if b:
+                yield b
 
     def snapshot(self) -> list[dict]:
         out = []
@@ -163,12 +220,14 @@ class Lights(QObject):
             total = len(r.get("devices", []))
             reach = [b for b in bulbs if b.reachable]
             on = [b for b in reach if b.on]
-            bri = round(sum(b.dimming for b in on) / len(on)) if on else 0
-            ks = [b.temp for b in on if b.temp]
+            dim = [b for b in on if not self._plug(b)]            # (a plug has no level: the room's is its bulbs')
+            bri = round(sum(b.dimming for b in dim) / len(dim)) if dim else 100 if on else 0
+            ks = [b.temp for b in dim if b.temp]
             k = round(sum(ks) / len(ks)) if ks else None
-            rgb = next((screen_of(b.rgb) for b in on if b.rgb), None)
+            rgb = next((self._shown(b) for b in dim if b.rgb), None)
+            mine = any(d.get("type") == "alexa" for d in r.get("devices", []))
             if not reach:
-                sub = "Not found"
+                sub = (self.alexa.problem if mine else "") or "Not found"
             elif not on:
                 sub = "Off"
             elif rgb and not k:
@@ -182,6 +241,7 @@ class Lights(QObject):
                 "level": bri, "kelvin": k or 2700, "rgb": list(rgb) if rgb else [],
                 "glow": glow_of(k, rgb), "sub": sub,
                 "lamps": self._lamps(r),
+                "note": self.alexa.problem if mine else "",         # (its lamps are Alexa's, and Alexa isn't answering)
                 "presets": [{"name": p["name"], "about": p["about"], "saved": p["saved"]} for p in self.presets(r)],
             })
         return out
@@ -189,14 +249,16 @@ class Lights(QObject):
     def _lamps(self, room: dict) -> list[dict]:
         out = []
         for i, d in enumerate(room.get("devices", [])):
-            b = self.wiz.bulbs.get(norm_mac(d.get("mac", ""))) if d.get("type") == "wiz" else None
+            b = self._of(d)
             on = bool(b and b.reachable and b.on)
-            out.append({"id": norm_mac(d.get("mac", "")) or str(i), "name": d.get("name") or f"Lamp {i + 1}",
-                        "reachable": bool(b and b.reachable), "on": on,
-                        "level": b.dimming if b else 0,
+            plug = bool(b and self._plug(b)) or d.get("plug") is True
+            c = self._shown(b) if b else None
+            out.append({"id": self._id(d) or str(i), "name": d.get("name") or f"Lamp {i + 1}",
+                        "reachable": bool(b and b.reachable), "on": on, "plug": plug,
+                        "level": 100 if plug and on else b.dimming if b and not plug else 0,
                         # its own light (the Room screen's drawing lights each lamp in it)
-                        "kelvin": (b.temp if b and b.temp else 2700), "rgb": screen_of(list(b.rgb)) if b and b.rgb else [],
-                        "glow": glow_of(b.temp if b else None, screen_of(b.rgb) if b and b.rgb else None)})
+                        "kelvin": (b.temp if b and b.temp else 2700), "rgb": c or [],
+                        "glow": glow_of(b.temp if b else None, c)})
         return out
 
     def lamps_now(self) -> list[dict]:
@@ -204,29 +266,32 @@ class Lights(QObject):
         out = []
         for r in self.rooms:
             for i, d in enumerate(r.get("devices", [])):
-                b = self.wiz.bulbs.get(norm_mac(d.get("mac", ""))) if d.get("type") == "wiz" else None
-                o = {"id": norm_mac(d.get("mac", "")) or f"{r.get('name')}-{i}", "name": d.get("name") or f"lamp {i + 1}",
+                b = self._of(d)
+                o = {"id": self._id(d) or f"{r.get('name')}-{i}", "name": d.get("name") or f"lamp {i + 1}",
                      "room": r.get("name", ""), "state": "unavailable" if not (b and b.reachable) else ("on" if b.on else "off")}
-                if b and b.on:
+                if b and self._plug(b):
+                    o["kind"] = "plug (on or off only)"
+                elif b and b.on:
                     o["brightness"] = b.dimming
                     if b.temp: o["kelvin"] = b.temp
-                    if b.rgb: o["rgb"] = screen_of(list(b.rgb))
+                    if b.rgb: o["rgb"] = self._shown(b)
                 out.append(o)
         return out
 
     def set_lamps(self, ids, on=None, level=None, kelvin=None, rgb=None) -> int:
         n = 0
         for mac in ids:
-            b = self.wiz.bulbs.get(norm_mac(mac))
-            if b:
-                self.wiz.set(b.mac, on=on, dimming=level, kelvin=kelvin, rgb=bulb_of(rgb)); n += 1
+            b = self._by_id(mac)
+            if b and self._plug(b) and on is None and (level is not None or kelvin is not None or rgb is not None):
+                on = True                            # (a plug asked for a level by itself, or by voice: on)
+            n += 1 if self._put(mac, on=on, level=level, kelvin=kelvin, rgb=rgb) else 0
         self.changed.emit()
         return n
 
     def toggle_lamp(self, mac: str):
-        b = self.wiz.bulbs.get(norm_mac(mac))
+        b = self._by_id(mac)
         if b:
-            self.wiz.set(b.mac, on=not b.on)
+            self._put(mac, on=not b.on)
             self.changed.emit()
 
     def counts(self):
@@ -239,7 +304,8 @@ class Lights(QObject):
     def set_room(self, name, on=None, level=None, kelvin=None, rgb=None):
         for r in self._targets(name):
             for b in self._bulbs(r):
-                self.wiz.set(b.mac, on=on, dimming=level, kelvin=kelvin, rgb=bulb_of(rgb))
+                # the room's level, warmth or colour is its bulbs'; a lamp on a plug only follows on and off
+                self._put(b.mac, on=on, level=level, kelvin=kelvin, rgb=rgb)
         self.changed.emit()
 
     def toggle_room(self, name):
@@ -249,6 +315,6 @@ class Lights(QObject):
     def dim_all(self):
         for r in self.rooms:
             for b in self._bulbs(r):
-                if b.on:
-                    self.wiz.set(b.mac, dimming=max(10, b.dimming // 2))
+                if b.on and not self._plug(b):
+                    self._put(b.mac, level=max(10, b.dimming // 2))
         self.changed.emit()

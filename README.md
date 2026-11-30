@@ -67,6 +67,7 @@ journalctl --user -u room -f                                          # live log
 | `qml/Scene.qml` | Home, the player, standby and a room as one scene: each piece glides to where the view puts it |
 | `qml/Field.qml` + `shaders/field.frag` | the background: four soft lights in the cover's colours, drifting, swelling with sound (GPU shader) |
 | `qml/StandbyWords.qml` | music standby's giant drifting words, blurred sideways |
+| `room/alexa.py` · `room/alexalights.py` | lamps only Alexa reaches (the living room's bulbs and smart plugs): a lamp of `"type": "alexa"` in config.json, by its name in the Alexa app. One request reads them all (every minute, and after a change); a plug is on or off. The sign-in is kept in `~/.local/state/room/alexa/` (never in the repo); its library is `requirements-alexa.lock`. Try it alone: `python room/alexa.py` is not the way (the folder's own `calendar.py` gets in) — copy the file out, or use it through Room |
 | `qml/RoomView.qml` · `qml/Sheet.qml` | one room's controls, with its four presets (tap to use, hold to keep the room as it is now: `~/.local/state/room/presets.json`) · the scenes, speakers and library sheets |
 | `qml/ClockView.qml` | the Clock screen: next alarm, timers, alarms, the alarm editor sheet |
 | `qml/WeatherView.qml` | the Weather screen: now, the rain to expect, the next 12 hours as one line, three days |

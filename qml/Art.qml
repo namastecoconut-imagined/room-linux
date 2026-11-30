@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 // A cover for the redesign: rounded corners cut sharp at any size (shaders/roundimg), a new cover fading in over the
 // old one once it's loaded — never a blank. Before any cover (or with none), a soft gradient in the song's colours.
 Item {
@@ -12,12 +13,17 @@ Item {
 
     property int front: 0
     readonly property bool anyShown: sa.opacity > 0.01 || sb.opacity > 0.01
+    // a thumbnail (the Mac's browser hands AirPlay a 120-pixel one) on a big cover, shown honestly (the tablet's "D"):
+    // the picture small and sharp in the middle at its own shape, on a soft wash of its own colours — not stretched
+    readonly property Image shownImg: front === 0 ? ia : ib
+    readonly property bool thumb: !liked && source !== "" && width >= 300 && shownImg.status === Image.Ready
+                                  && Math.max(shownImg.implicitWidth, shownImg.implicitHeight) < 500
     onSourceChanged: load()
     Component.onCompleted: load()
     function load() {
         var top = front === 0 ? ia : ib
         if (source === "") { sa.opacity = 0; sb.opacity = 0; return }
-        if (top.source == source && top.status === Image.Ready) return
+        if (top.source == source && shownImg.status === Image.Ready) return
         var next = front === 0 ? ib : ia
         if (next.source == source && next.status === Image.Ready) { show(next); return }
         next.source = source
@@ -62,6 +68,41 @@ Item {
         Behavior on opacity { NumberAnimation { duration: a.fade; easing.type: Easing.InOutQuad } }
         fragmentShader: shaderDir + "roundimg.frag.qsb"
     }
-    Pic { id: sa; source: ia; aspect: ia.implicitHeight > 0 ? ia.implicitWidth / ia.implicitHeight : 1 }
-    Pic { id: sb; source: ib; aspect: ib.implicitHeight > 0 ? ib.implicitWidth / ib.implicitHeight : 1 }
+    Item {
+        anchors.fill: parent
+        layer.enabled: a.thumb
+        layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: 64; brightness: -0.08; autoPaddingEnabled: false }
+        Pic { id: sa; source: ia; aspect: ia.implicitHeight > 0 ? ia.implicitWidth / ia.implicitHeight : 1 }
+        Pic { id: sb; source: ib; aspect: ib.implicitHeight > 0 ? ib.implicitWidth / ib.implicitHeight : 1 }
+    }
+    Item {
+        anchors.fill: parent
+        visible: a.thumb
+        Rectangle {
+            anchors.fill: parent; radius: a.radius
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.rgba(14 / 255, 6 / 255, 22 / 255, 0.12) }
+                GradientStop { position: 1; color: Qt.rgba(14 / 255, 6 / 255, 22 / 255, 0.62) }
+            }
+        }
+        Item {
+            readonly property real iw: Math.max(1, a.shownImg.implicitWidth)
+            readonly property real ih: Math.max(1, a.shownImg.implicitHeight)
+            readonly property real k: Math.min(a.width * 0.714 / iw, a.height * 0.714 / ih)
+            anchors.centerIn: parent
+            width: iw * k; height: ih * k
+            RectangularShadow { anchors.fill: parent; offset.y: 6; blur: 24; radius: small.radius; color: Qt.rgba(0, 0, 0, 0.35) }
+            ShaderEffect {
+                id: small
+                anchors.fill: parent
+                property variant source: a.shownImg
+                property real radius: Math.max(4, 10 * a.width / 560)
+                property real aa: 1 / Math.max(1, Theme.px * a.scale)
+                property real aspect: parent.iw / parent.ih
+                property size size: Qt.size(width, height)
+                fragmentShader: shaderDir + "roundimg.frag.qsb"
+            }
+            Rectangle { anchors.fill: parent; radius: small.radius; color: "transparent"; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.18) }
+        }
+    }
 }

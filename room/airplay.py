@@ -20,6 +20,7 @@ import errno
 import os
 import plistlib
 import re
+import threading
 import time
 
 from PySide6.QtCore import QObject, QSocketNotifier, QTimer, Signal
@@ -28,6 +29,8 @@ from PySide6.QtGui import QImage
 from .config import STATE_DIR
 from .spotify import colours
 from .art import field, wash
+
+SMALL = 500                     # a cover under this many pixels on its long side is a thumbnail (not a real cover)
 
 PIPE = os.environ.get("ROOM_AIRPLAY_PIPE", "/tmp/shairport-sync-metadata")
 ITEM = re.compile(rb"<item><type>([0-9a-f]{8})</type><code>([0-9a-f]{8})</code><length>(\d+)</length>"
@@ -44,6 +47,7 @@ def fourcc(h: bytes) -> str:
 
 class AirPlay(QObject):
     changed = Signal()
+    _sharp = Signal(str, bytes)     # (from the lookup's thread) a sharp cover for the song with this key
     volumeSet = Signal(int)         # the phone's volume was changed (0–100): Room sets the speaker to it
 
     def __init__(self):
@@ -66,6 +70,9 @@ class AirPlay(QObject):
         self.last_seen = 0.0
         self.audio_at = 0.0          # when AirPlay's sound was last seen flowing in PipeWire (room/output.py)
         self.art_dir = STATE_DIR / "airplay"
+        self._looked = ""            # the song whose sharp cover was last looked for
+        self.small = False           # the cover is a thumbnail
+        self._sharp.connect(self._got_sharp)
         self.art_dir.mkdir(parents=True, exist_ok=True)
         for old in self.art_dir.glob("cover-*.jpg"):       # last run's covers: start clean
             old.unlink(missing_ok=True)
@@ -119,6 +126,9 @@ class AirPlay(QObject):
             self.buf = b""
         if dirty:
             self.last_seen = time.time()
+            # (a song's cover can come just before or after its title: looked up a moment later, once both are in)
+            if self.small:
+                QTimer.singleShot(2000, self._look_up)
             self.changed.emit()
 
     def _item(self, t, c, d) -> bool:
@@ -176,25 +186,85 @@ class AirPlay(QObject):
             if d:
                 img = QImage.fromData(d)
                 if not img.isNull():
-                    self._n = getattr(self, "_n", 0) + 1
-                    path = self.art_dir / f"cover-{int(time.time() * 1000)}-{self._n}.jpg"
-                    if not img.save(str(path), "JPG", 92):
-                        print(f"[room] airplay: couldn't save the cover to {path}", flush=True)
-                        return True
-                    # keep the few written most recently — the cover flow still shows the last couple of songs.
-                    # (By the order Room wrote them, not the files' dates: when the clock was wrong at start-up,
-                    # covers dated in the "future" made every new cover look oldest — and it was deleted the moment
-                    # it was written, so the screen had nothing to show.)
-                    self._written = (getattr(self, "_written", []) + [path])
-                    for old in self._written[:-5]:
-                        old.unlink(missing_ok=True)
-                    self._written = self._written[-5:]
-                    self.art_url = path.as_uri()
-                    self.rgb, self.rgb2 = colours(img)
-                    self.wash, self.rgb = wash(img)
-                    self.field = field(img)
+                    # the Mac's browser hands AirPlay a thumbnail (120 px or so): a sharp cover for the song is looked
+                    # up to take its place (the screen shows the small one honestly till then, or if none is found)
+                    self._cover(img)
             return True
         return False
+
+    def _cover(self, img: QImage):
+        """A cover: saved for the screen, and its colours read."""
+        self._n = getattr(self, "_n", 0) + 1
+        path = self.art_dir / f"cover-{int(time.time() * 1000)}-{self._n}.jpg"
+        if not img.save(str(path), "JPG", 92):
+            print(f"[room] airplay: couldn't save the cover to {path}", flush=True)
+            return
+        # keep the few written most recently — the cover flow still shows the last couple of songs.
+        # (By the order Room wrote them, not the files' dates: when the clock was wrong at start-up,
+        # covers dated in the "future" made every new cover look oldest — and it was deleted the moment
+        # it was written, so the screen had nothing to show.)
+        self._written = (getattr(self, "_written", []) + [path])
+        for old in self._written[:-5]:
+            old.unlink(missing_ok=True)
+        self._written = self._written[-5:]
+        self.art_url = path.as_uri()
+        self.rgb, self.rgb2 = colours(img)
+        self.wash, self.rgb = wash(img)
+        self.field = field(img)
+        self.small = max(img.width(), img.height()) < SMALL
+
+    # ---- a sharp cover for a small one (from the tablet, 28 Nov): Apple's public catalogue, the album by its name, then
+    # the song by its title — matched on the first artist named ("A, B & C" is rarely how the catalogue lists it). It
+    # takes the small one's place only if that same song is still showing.
+    def _look_up(self):
+        key = self.artist + "|" + self.title
+        if not self.small or not self.artist or not (self.album or self.title) or key == self._looked:
+            return
+        self._looked = key
+        artist, album, title = self.artist, self.album, self.title
+        threading.Thread(target=self._find_sharp, args=(key, artist, album, title), daemon=True, name="room-cover").start()
+
+    def _find_sharp(self, key, artist, album, title):
+        import json
+        import urllib.parse
+        import urllib.request
+
+        def plain(x):
+            return re.sub(r"[^\w]+", " ", re.sub(r"\(.*?\)|\[.*?\]", " ", x.lower())).strip()
+
+        def get(url):
+            with urllib.request.urlopen(url, timeout=8) as r:
+                return r.read()
+        try:
+            first = re.split(r",|&| feat\.? | x ", artist)[0].strip()
+            a0, url = first.lower(), None
+            for by_album in (True, False):
+                want = plain(album if by_album else title)
+                if not want or url:
+                    continue
+                term = first + " " + (album if by_album else re.sub(r"\(.*?\)|\[.*?\]", " ", title))
+                q = urllib.parse.urlencode({"media": "music", "entity": "album" if by_album else "song", "limit": 8, "term": term})
+                for r in json.loads(get("https://itunes.apple.com/search?" + q)).get("results", []):
+                    ra, rn = r.get("artistName", "").lower(), plain(r.get("collectionName" if by_album else "trackName", ""))
+                    if (a0 in ra or ra in a0) and rn and (want in rn or rn in want):
+                        url = r.get("artworkUrl100")
+                        break
+            if not url:
+                print(f"[room] airplay: no sharp cover found for {title!r} by {artist}", flush=True)
+                return
+            self._sharp.emit(key, get(url.replace("100x100", "1000x1000")))
+        except Exception as e:
+            print(f"[room] airplay: the sharp cover lookup failed — {e!r}", flush=True)
+
+    def _got_sharp(self, key, data):
+        if key != self.artist + "|" + self.title:
+            return                                       # (the song changed meanwhile)
+        img = QImage.fromData(data)
+        if img.isNull():
+            return
+        self._cover(img)
+        print(f"[room] airplay: a sharp cover ({img.width()}×{img.height()}) looked up for {self.title!r}", flush=True)
+        self.changed.emit()
 
     def _now_playing(self, d: bytes) -> bool:
         """The sender's Now Playing info (see the top): the song's true position, length and play/pause."""
@@ -260,7 +330,7 @@ class AirPlay(QObject):
             "duration": self.duration, "position": self.position, "at": self.at,
             "device": "AirPlay" + (f" · {self.source}" if self.source else ""),
             "volume": self.volume, "art": self.art_url, "rgb": self.rgb, "rgb2": self.rgb2, "wash": self.wash,
-            "field": self.field,
+            "field": self.field, "small": self.small,
             "error": "", "source": "airplay",
         }
 

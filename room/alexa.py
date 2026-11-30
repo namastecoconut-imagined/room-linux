@@ -192,6 +192,10 @@ class AlexaLink:
                                 break
                         except Exception as e:
                             _log(f"  {name}: {type(e).__name__} ({time.time() - t:.1f} s)")
+                            if not isinstance(e, (OSError, asyncio.TimeoutError)):      # not the network: a fault. Where:
+                                import traceback
+                                for line in traceback.format_exc(limit=-8).splitlines():
+                                    _log("   ", line)
                             break
                 finally:
                     lg._session = old

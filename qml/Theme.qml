@@ -91,5 +91,16 @@ QtObject {
         return s + "."
     }
     // the first hour (of the next 12) rain is likely, or -1
+    // the drawn sky for Open-Meteo's words (Icon.qml's wx… icons)
+    function wxIcon(d, night) {
+        var w = (d || "").toLowerCase()
+        if (w.indexOf("storm") >= 0 || w.indexOf("thunder") >= 0) return "wxStorm"
+        if (w.indexOf("snow") >= 0) return "wxSnow"
+        if (w.indexOf("rain") >= 0 || w.indexOf("drizzle") >= 0 || w.indexOf("shower") >= 0) return "wxRain"
+        if (w.indexOf("fog") >= 0 || w.indexOf("mist") >= 0 || w.indexOf("haze") >= 0) return "wxFog"
+        if (w.indexOf("partly") >= 0 || w.indexOf("mainly") >= 0) return night ? "wxPartMoon" : "wxPartSun"
+        if (w.indexOf("clear") >= 0 || w.indexOf("sun") >= 0) return night ? "wxMoon" : "wxSun"
+        return "wxCloud"
+    }
     function rainAt(hours) { for (var i = 0; i < (hours || []).length && i < 12; i++) if ((hours[i].p || 0) >= 50) return i; return -1 }
 }

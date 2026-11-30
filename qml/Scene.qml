@@ -254,7 +254,7 @@ Item {
         facts.forEach(function (f) {
             if (f.k === "lights") return
             if (f.k === "timer") g.push({ k: "timer", kind: "timer", text: f.label + " · " + f.val, bar: f.bar })
-            else if (f.k === "wx") g.push({ k: "wx", text: f.val })
+            else if (f.k === "wx") return                 // (the weather has its own picture below)
             else if (f.k === "next") g.push({ k: "next", text: "Next · " + f.val + " " + ev[0].when })
             else if (f.k === "alarm") g.push({ k: "alarm", text: "Alarm · " + f.val })
             else if (f.k === "rem") g.push({ k: "rem", text: due.length ? due.length + (due.length === 1 ? " reminder today" : " reminders today")
@@ -430,8 +430,8 @@ Item {
     }
     onNowChanged: if (scn && scnStage === "" && scnReady && !scnFixed && Date.now() / 1000 >= scnDue && !scnHold && !room.asleep) scnChange()
     Connections { target: bg; enabled: sc.scnNow > 0; function onTicked() { sc.scnClock = Date.now() / 1000 % 100000 } }
-    SceneArt { id: artA; key: sc.scnKeyA; now: sc.scnSlot === 0 ? sc.scnNow : 0; fadeU: sc.scnFade; t: sc.scnClock }
-    SceneArt { id: artB; key: sc.scnKeyB; now: sc.scnSlot === 1 ? sc.scnNow : 0; fadeU: sc.scnFade; t: sc.scnClock }
+    SceneArt { id: artA; weather: (room.weather || {}).d || ""; key: sc.scnKeyA; now: sc.scnSlot === 0 ? sc.scnNow : 0; fadeU: sc.scnFade; t: sc.scnClock }
+    SceneArt { id: artB; weather: (room.weather || {}).d || ""; key: sc.scnKeyB; now: sc.scnSlot === 1 ? sc.scnNow : 0; fadeU: sc.scnFade; t: sc.scnClock }
 
     // ---------------------------------------------------------------- the pieces
     component Mover: Item {
@@ -902,6 +902,24 @@ Item {
         x: 48; y: 392; width: 560; height: 360
         opacity: (sc.hV ? 1 : 0) * sc.hk
         GlanceList { items: sc.glance }
+    }
+    // Home's weather as a picture (from the tablet): the sky drawn beside the temperature, what it's like, when it rains
+    Mover {
+        id: homeWx
+        order: 11
+        wake: 0
+        x: 48; y: 664; width: 560; height: 90
+        opacity: (sc.hV && sc.wx && sc.wx.ok === true ? 1 : 0) * sc.hk
+        readonly property int hr: sc.date.getHours()
+        readonly property int rain: sc.wx ? Theme.rainAt(sc.wx.hours) : -1
+        Icon { y: 6; size: 64; color: "white"; name: Theme.wxIcon(sc.wx ? sc.wx.d : "", homeWx.hr >= 19 || homeWx.hr < 6) }
+        Serif { id: wxT; x: 90; y: 4; font.pixelSize: 72; text: sc.wx && sc.wx.t !== undefined ? sc.wx.t + "°" : "" }
+        T { x: wxT.x + wxT.implicitWidth + 20; y: 10; font.pixelSize: 26; text: sc.wx ? sc.wx.d || "" : "" }
+        Mono {
+            x: wxT.x + wxT.implicitWidth + 20; y: 50
+            color: homeWx.rain >= 0 ? "#9cc4ff" : Theme.w62
+            text: homeWx.rain >= 0 ? "Rain at " + Theme.hourText(sc.wx.hours[homeWx.rain].h, room.clock24) + " · " + sc.wx.hours[homeWx.rain].p + "%" : "No rain expected"
+        }
     }
     Mover {
         id: foot

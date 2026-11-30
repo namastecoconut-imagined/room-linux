@@ -129,4 +129,37 @@ Item {
         model: sa.man && sa.front ? sa.man.front : []
         Layer { lay: modelData }
     }
+    // ---------------------------------------------------------------- weather in the scenes (from the tablet, 27 Nov):
+    // when it's raining outside, it rains past their room's window — thin slanted pen strokes behind the glass (its
+    // panes: x 152–638, y 92–556), in the drawing's own line colour; a heavier fall for thunder or a storm
+    property string weather: ""
+    readonly property string wl: weather.toLowerCase()
+    readonly property bool raining: wl.indexOf("rain") >= 0 || wl.indexOf("drizzle") >= 0 || wl.indexOf("shower") >= 0
+                                    || wl.indexOf("thunder") >= 0 || wl.indexOf("storm") >= 0
+    Canvas {
+        id: rain
+        x: 152; y: 92; width: 486; height: 464
+        visible: !sa.front && sa.raining && sa.key.indexOf("room-") === 0 && opacity > 0.004
+        opacity: sa.man && sa.man.tmax ? Math.max(0, Math.min(1, (sa.now / sa.man.tmax - 0.7) / 0.3)) : 0
+        renderStrategy: Canvas.Cooperative
+        Connections { target: sa; enabled: rain.visible; function onTChanged() { rain.requestPaint() } }
+        onVisibleChanged: if (visible) requestPaint()
+        onPaint: {
+            var c = getContext("2d"), w = sa.wl
+            var heavy = w.indexOf("heavy") >= 0 || w.indexOf("thunder") >= 0 || w.indexOf("storm") >= 0
+            var light = w.indexOf("drizzle") >= 0 || w.indexOf("light") >= 0
+            var n = heavy ? 70 : light ? 26 : 44, len = heavy ? 34 : light ? 16 : 24, speed = heavy ? 760 : light ? 380 : 560, slant = 0.2
+            c.reset()
+            c.beginPath()                          // the panes: square below, rounded at the top
+            c.moveTo(0, 464); c.lineTo(0, 40); c.arcTo(0, 0, 40, 0, 40); c.lineTo(446, 0); c.arcTo(486, 0, 486, 40, 40); c.lineTo(486, 464); c.closePath()
+            c.clip()
+            c.lineWidth = 1.6; c.lineCap = "round"
+            for (var i = 0; i < n; i++) {
+                var h1 = Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1), h2 = Math.abs((Math.sin(i * 78.233) * 12543.123) % 1)
+                var sp = speed * (0.8 + 0.4 * h2), span = 470 + len + 80, yy = ((sa.t * sp + h1 * span * 7) % span) - len, xx = h1 * 590 - yy * slant
+                c.strokeStyle = Qt.rgba(236 / 255, 226 / 255, 214 / 255, 0.22 + 0.38 * h2)
+                c.beginPath(); c.moveTo(xx, yy); c.lineTo(xx - len * slant, yy + len); c.stroke()
+            }
+        }
+    }
 }

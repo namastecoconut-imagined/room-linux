@@ -218,6 +218,8 @@ class Room(QObject):
     @Property("QVariantMap", notify=weatherChanged)
     def weather(self):
         if self.demo:
+            if "rain" in os.environ.get("ROOM_SCREEN", ""):          # (checks) a wet day
+                return dict(demo.WEATHER, d="Moderate rain")
             return {"ok": False} if os.environ.get("ROOM_DEMO_EMPTY") == "1" else demo.WEATHER
         return self.wx.snapshot()
 

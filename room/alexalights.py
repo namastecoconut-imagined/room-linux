@@ -50,6 +50,16 @@ class AlexaClient(QObject):
             return
         self.loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self.loop)
+        # Python 3.15 (the Surface's) made concurrent.futures.ThreadPoolExecutor a lazy import, and inside Room that
+        # name stays an unresolved 'lazy_import' object: asyncio calls it for its helper threads (looking up a
+        # host's address) and every request died at once with "'lazy_import' object is not callable". The class
+        # taken straight from its own module is the real one; the loop is given its helper threads made from that.
+        try:
+            from concurrent.futures.thread import ThreadPoolExecutor
+            self.loop.set_default_executor(ThreadPoolExecutor(max_workers=4, thread_name_prefix="alexa"))
+        except Exception as e:
+            from .alexa import _log
+            _log("couldn't make the helper threads:", repr(e))
         self.loop.run_until_complete(self.link.run())
 
     def set(self, key: str, on=None, dimming=None, kelvin=None, rgb=None):

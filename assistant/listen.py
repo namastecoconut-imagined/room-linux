@@ -21,6 +21,7 @@ import subprocess
 import threading
 import time
 import wave
+from pathlib import Path
 
 import numpy as np
 
@@ -313,16 +314,65 @@ def warm():
     threading.Thread(target=go, daemon=True).start()
 
 
-def sarvam(pcm: np.ndarray, key: str, model="saarika:v2.5") -> str:
+MODEL, OLD = "saaras:v4", "saarika:v2.5"     # Sarvam's newest (Dec 2026); the one before, kept to fall back on
+_said_old = False
+HEARD = Path(os.path.expanduser("~/.local/state/room/heard"))      # the last few requests, as sent (keep_heard)
+KEEP = 5
+
+
+def _wav(pcm: np.ndarray) -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE); w.writeframes(pcm.astype("<i2").tobytes())
+    return buf.getvalue()
+
+
+def _ask(data: bytes, key: str, model: str, keyterms) -> str:
+    form = {"model": model, "language_code": "en-IN"}
+    if model.startswith("saaras"):
+        form["mode"] = "transcribe"
+        if keyterms:                               # words to expect: the rooms and lamps, "Alexa" (v4 only, ≤ 50)
+            form["keyterms"] = json.dumps(list(keyterms)[:50])
     r = _http().post("https://api.sarvam.ai/speech-to-text", headers={"api-subscription-key": key},
-                      files={"file": ("request.wav", buf.getvalue(), "audio/wav")},
-                      data={"model": model, "language_code": "en-IN"}, timeout=15)
+                     files={"file": ("request.wav", data, "audio/wav")}, data=form, timeout=15)
     if r.status_code != 200:
         raise RuntimeError(f"Sarvam {r.status_code}: {r.text[:160]}")
     return (r.json().get("transcript") or "").strip()
+
+
+def sarvam(pcm: np.ndarray, key: str, keyterms=None, model=None) -> tuple[str, str]:
+    """→ (the words, the model that gave them). Saaras v4 with the words to expect; if v4 turns a request down
+    (not the network — that's the same for both), the old model has it, so the assistant never goes deaf over it."""
+    global _said_old
+    data = _wav(pcm)
+    first = model or MODEL
+    try:
+        return _ask(data, key, first, keyterms), first
+    except RuntimeError as e:                     # Sarvam answered, but not with words
+        if first == OLD:
+            raise
+        if not _said_old:
+            log(f"{first} turned it down ({e}) — {OLD} for now"); _said_old = True
+        return _ask(data, key, OLD, None), OLD
+
+
+def keep_heard(pcm: np.ndarray, text: str, model: str):
+    """The request as Sarvam got it, and what it made of it: ~/.local/state/room/heard/1.wav … (the newest is 1; only
+    the last few are kept, each replaced in turn). Only on this machine — to listen back when it mishears."""
+    try:
+        HEARD.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for i in range(KEEP - 1, 0, -1):
+            for ext in (".wav", ".txt"):
+                f = HEARD / f"{i}{ext}"
+                if f.exists():
+                    f.replace(HEARD / f"{i + 1}{ext}")
+        (HEARD / "1.wav").write_bytes(_wav(pcm))
+        peak = int(np.abs(pcm.astype(np.int32)).max()) if len(pcm) else 0
+        rms = float(np.sqrt(np.mean(pcm.astype(np.float64) ** 2))) if len(pcm) else 0.0
+        (HEARD / "1.txt").write_text(f"{time.strftime('%a %d %b %H:%M:%S')} · {model} · {len(pcm) / RATE:.1f} s · "
+                                     f"loudest {peak / 32767:.0%} · average {rms / 32767:.1%}\nheard: {text!r}\n")
+    except Exception as e:
+        log("couldn't keep the recording:", repr(e))
 
 
 # ---------------------------------------------------------------- one request

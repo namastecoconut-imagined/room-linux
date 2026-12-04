@@ -20,7 +20,7 @@ import numpy as np
 from .brain import Brain, Computer
 from .duck import Duck
 from .link import Link
-from .listen import VAD, Listener, Mic, Wake, log, sarvam, warm
+from .listen import VAD, Listener, Mic, Wake, keep_heard, log, sarvam, warm
 from .tts import Voice
 
 WAKE_WORDS = re.compile(r"^\s*(?:(?:hey|ok|okay)\s+)?(?:alexa|alexis|alexia|alex|lexa)\b[\s,.!?]*", re.I)
@@ -74,6 +74,26 @@ class Assistant:
             log("no sarvamKey in config.json — it can't understand speech")
         if not self.brain:
             log("no anthropicKey in config.json — it can't answer")
+
+    def keyterms(self) -> list:
+        """Words Sarvam should expect: "Alexa", each room and lamp by its name in config.json (and its name in the Alexa
+        app), and any the config adds ("assistant": {"keyterms": [...]}). Read each time, so a new lamp counts at once."""
+        try:
+            cfg = json.load(open(os.path.expanduser("~/.config/room/config.json")))
+        except Exception:
+            cfg = self.cfg
+        out = ["Alexa"]
+        for r in cfg.get("rooms") or []:
+            out.append(r.get("name") or "")
+            for d in r.get("devices") or []:
+                out += [d.get("name") or "", d.get("alexa") or ""]
+        out += list((cfg.get("assistant") or {}).get("keyterms") or [])
+        seen, terms = set(), []
+        for t in out:
+            t = str(t).strip()
+            if t and t.casefold() not in seen:
+                seen.add(t.casefold()); terms.append(t)
+        return terms[:50]
 
     def floor(self) -> float:
         """How loud the speaker is while Room talks (wpctl's scale, the panel's volume %): Settings → More settings →
@@ -165,7 +185,9 @@ class Assistant:
             return False
         self.state(state="thinking", stage="think")
         try:
-            text = sarvam(audio, self.sarvam_key) if self.sarvam_key else ""
+            text, model = sarvam(audio, self.sarvam_key, self.keyterms()) if self.sarvam_key else ("", "")
+            if model:
+                keep_heard(audio, text, model)
         except Exception as e:
             log("words:", e)
             self.answer("Sorry, I can't reach the internet right now.")
@@ -174,7 +196,7 @@ class Assistant:
         if about == "reminder" and text and not re.search(r"\bremind", text, re.I):
             text = "Remind me to " + text[0].lower() + text[1:]      # "water the plants at six" → a reminder
         heard_at = time.time()
-        log(f"heard {text!r} · {info.get('spoke', 0):.1f} s of speech · words {heard_at - t0 - info.get('took', 0):.2f} s after you stopped")
+        log(f"heard {text!r} · {info.get('spoke', 0):.1f} s of speech · words {heard_at - t0 - info.get('took', 0):.2f} s after you stopped · {model}")
         if not text:
             log(("follow-up: " if follow else "") + "Sarvam found no words in it — back to idle")
             self.state(state="idle", stage="idle" if follow else "miss")

@@ -235,11 +235,12 @@ explain something. Lead with the answer.
 scores, prices today, weather elsewhere) use look_up — don't say you can't know.
 
 Conversation:
-- After you speak, the panel keeps listening for about 6 seconds without the wake word, so they can just carry on.
+- After an answer that asks them something (or has follow_up true), the panel listens for about 4 seconds without \
+the wake word for their reply. After any other answer the mic closes: they say the wake word again for the next thing.
 - When you need an answer from them, END on the question — any quip goes before it, never after ("I'm not a mind \
 reader. What time?"), so they hear that it's their turn.
-- follow_up: true by default — they might well add something. False only when the exchange is clearly over: they \
-said thanks / that's all / goodnight, or said bye.
+- follow_up: false by default — a done request (lights, music, a timer, a fact) is over. True only when you need \
+something back from them: you asked a question, offered a choice, or are still gathering what a reminder/alarm needs.
 - The earlier messages are this conversation. Resolve references from them: "it", "that one", "the other one", \
 "do the same for the floor lamp", "and tomorrow?", "why?", "a bit more". Never ask for something they already told you.
 - Don't greet again mid-conversation and don't repeat what you just said. Vary your wording.

@@ -46,6 +46,9 @@ class Assistant:
         self.link = Link(on_command=self.command)
         self.mic = Mic(float(a.get("micLevel", 0.65)), echo=a.get("echoCancel", True) is not False)
         self.ears = Listener(self.mic, Wake(a.get("wakeThreshold")), VAD())
+        # after a question, how long it waits for your answer before giving up ("assistant": {"followWait": 4}); it
+        # was 6 s after every answer, question or not, and the open mic took stray talk as requests (5 Dec)
+        self.follow_wait = float(a.get("followWait", 4.0))
         if a.get("endQuiet"):
             self.ears.END_QUIET = float(a["endQuiet"])
         if a.get("smartTurn", True) is not False:          # (turn.py; false: the 1.4 s silence rule, as before)
@@ -176,12 +179,13 @@ class Assistant:
         if not follow:
             self.voice.player.begin(); self.voice.player.feed(*chime()); self.voice.player.end()
         t0 = time.time()
-        audio, info = self.ears.record(onset=6.0 if follow else Listener.ONSET, fresh=follow)
+        onset = self.follow_wait if follow else Listener.ONSET
+        audio, info = self.ears.record(onset=onset, fresh=follow)
         if self.cancelled:
             self.state(state="idle", stage="idle"); return False
         if audio is None:
             if not self.cancelled:
-                log(("follow-up: " if follow else "") + f"nothing heard in {6.0 if follow else Listener.ONSET:.0f} s — back to idle")
+                log(("follow-up: " if follow else "") + f"nothing heard in {onset:.0f} s — back to idle")
             self.state(state="idle", stage="idle" if follow else "miss")
             return False
         self.state(state="thinking", stage="think")
@@ -285,12 +289,13 @@ class Assistant:
             if not show["started"] and show["final"]:
                 show["started"] = True
                 self.state(**show["final"])
-        # Listen again after every answer (you can just carry on: "and tomorrow?") — unless Claude says the exchange
-        # is over (thanks / goodnight / bye). A question anywhere in the answer always gets listened for: it used to
-        # need the answer to END in "?", and since the character adds a quip after its question ("What time? I'm not
-        # a mind reader.") it never listened for the answer (18 Nov).
+        # Listen again only when Room asked something, or Claude says more is coming (follow_up). It used to listen
+        # after every answer: 6 s of open mic after "lights off" or "pause", and whatever was said in the room — to
+        # someone else, the TV, a "yes" — came through as a request (5 Dec: a stray "Yes." became a computer shutdown).
+        # A question anywhere in the answer counts: the character adds a quip after its question ("What time? I'm not
+        # a mind reader."), so it can't need the answer to END in "?" (18 Nov).
         asked = "?" in spoken
-        again = bool(spoken) and not self.cancelled and (asked or out.get("follow_up", True) is not False)
+        again = bool(spoken) and not self.cancelled and (asked or out.get("follow_up") is True)
         log(f"follow-up: {'listening again' if again else 'not listening again'} "
             f"(asked a question: {'yes' if asked else 'no'} · Claude's follow_up: {out.get('follow_up')})")
         if not again:

@@ -314,8 +314,7 @@ def warm():
 
 
 MODEL, OLD = "saaras:v4", "saarika:v2.5"     # Sarvam's newest (Dec 2026); the one before, kept to fall back on
-TREBLE = 0.0                                  # dB of treble the request is given before it's sent (treble()): off —
-                                              # saaras:v4 hears the muffled mic right as it is; 30 is the tried amount
+TREBLE = 30.0                                 # dB of treble the request is given before it's sent (treble())
 
 
 def _wav(pcm: np.ndarray) -> bytes:
@@ -331,7 +330,7 @@ def treble(pcm: np.ndarray, db: float = TREBLE) -> np.ndarray:
     "I mean, sarvam, sarvam"). Nothing changes below 700 Hz; the boost rises to db at 4 kHz and stays there, without
     shifting anything in time; then it's levelled so it can't clip. Measured on the Surface's own recordings, +30 dB
     puts back about the share of sound a voice normally has there. db 0: as recorded.
-    Off unless config.json says "assistant": {"treble": 30}: for if it starts mishearing again.)"""
+    ("assistant": {"treble": 0} in config.json turns it off; any other number is the dB.)"""
     if db <= 0 or not len(pcm):
         return pcm
     x = pcm.astype(np.float64)

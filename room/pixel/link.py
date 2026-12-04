@@ -2,7 +2,9 @@
 
 The display (Bluetooth name IDM-…) only shows what's pushed to it and takes one connection at a time, so Room holds
 the link all the time: it connects as soon as the display is seen, sets its clock (it forgets it when unplugged) and
-reconnects by itself whenever the link drops — a moment after it drops, then every 20 s, then once a minute.
+reconnects by itself whenever the link drops — a moment after it drops, then every 20 s, then once a minute, and
+after about ten minutes every five (a display left unplugged isn't searched for all day; opening the Pixel screen
+looks again at once). A search shares the radio with a Bluetooth speaker, so there's none while one is playing.
 
 Runs on Qt's Bluetooth (in PySide6 already — nothing extra installed) on Room's main thread: everything here is
 signals, nothing blocks the screen. Writes go out one packet at a time, each waiting for the display's confirmation;
@@ -22,6 +24,15 @@ from . import proto
 
 def _uid(text):
     return QBluetoothUuid(QUuid(text))
+
+
+def _speaker_playing() -> bool:
+    """A Bluetooth speaker is playing right now (a search for the display would make its music stutter)."""
+    try:
+        out = subprocess.run(["pactl", "list", "short", "sinks"], capture_output=True, text=True, timeout=2).stdout
+        return any("bluez_output" in line and "RUNNING" in line for line in out.splitlines())
+    except Exception:
+        return False
 
 
 def _log(text):
@@ -89,7 +100,7 @@ class Link(QObject):
         self._tries += 1
         # straight to its address when it's known (no search: a search shares the radio with the speaker's music);
         # a search the first time, and every other try in case the system no longer knows the address
-        if self.address and self._tries % 2 == 1:
+        if self.address and (self._tries % 2 == 1 or _speaker_playing()):
             info = QBluetoothDeviceInfo(QBluetoothAddress(self.address), self.name, 0)
             info.setCoreConfigurations(QBluetoothDeviceInfo.CoreConfiguration.LowEnergyCoreConfiguration)
             self._connect(info)
@@ -119,7 +130,13 @@ class Link(QObject):
         """Not there (or it dropped): look again — soon at first, then every 20 s, then once a minute."""
         self._set("searching" if self._wanted else "off")
         if self._wanted:
-            self._retry.start(3000 if self._tries < 2 else 20000 if self._tries < 8 else 60000)
+            self._retry.start(3000 if self._tries < 2 else 20000 if self._tries < 8 else 60000 if self._tries < 18 else 300000)
+
+    def look(self):
+        """Look for it now (the Pixel screen was opened) instead of waiting out a long gap."""
+        if self._wanted and self.state == "searching" and self._retry.isActive() and self._retry.remainingTime() > 3000:
+            self._tries = min(self._tries, 8)         # (and once a minute again for a while)
+            self._retry.start(300)
 
     def _connect(self, info):
         self._set("connecting")

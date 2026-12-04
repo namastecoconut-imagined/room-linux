@@ -277,6 +277,12 @@ class Pixel(QObject):
         self.changed.emit()
 
     @Slot()
+    def look(self):
+        """The Pixel screen was opened: if the display is being looked for, look now."""
+        if self.link is not None:
+            self.link.look()
+
+    @Slot()
     def check(self):
         if self._up():
             self.link.check()

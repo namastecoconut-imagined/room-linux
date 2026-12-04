@@ -24,7 +24,7 @@ Item {
     opacity: shown ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: Theme.fadeMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.ease } }
     property bool everShown: false
-    onShownChanged: if (shown) { everShown = true; textPeek() }
+    onShownChanged: if (shown) { everShown = true; textPeek(); pixel.look() }
 
     // ---------------------------------------------------------------- what `pixel` says, a value at a time (so a
     // change to one — the upload's progress, say — doesn't redraw every tile)

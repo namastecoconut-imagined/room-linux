@@ -63,9 +63,8 @@ class AlexaClient(QObject):
             if not isinstance(vars(cf).get("ThreadPoolExecutor"), type):
                 cf.ThreadPoolExecutor = ThreadPoolExecutor
             self.loop.set_default_executor(ThreadPoolExecutor(max_workers=4, thread_name_prefix="alexa"))
-        except Exception as e:
-            from .alexa import _log
-            _log("couldn't make the helper threads:", repr(e))
+        except Exception:
+            pass
         self.loop.run_until_complete(self.link.run())
 
     def set(self, key: str, on=None, dimming=None, kelvin=None, rgb=None, hs=None):

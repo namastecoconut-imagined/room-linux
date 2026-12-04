@@ -23,11 +23,6 @@ AFTER_SET = (2, 6)       # s after a change: read again (the lamp's own answer, 
 BACK_OFF_MAX = 600       # s: a failed read waits twice as long each time, up to this
 START_AFTER = 10         # s after Room starts: the first try (Room's own start-up keeps the machine busy until then)
 RETRY = (15, 30, 60, 120, 300, 600)   # s: after a sign-in that didn't go through, the tries after it
-
-
-def _log(*a):
-    """To Room's log (journalctl): what happened with Alexa, in a line. Never a token or an account."""
-    print("[alexa]", *a, file=sys.stderr, flush=True)
 STALE = 200              # s without a good read: the lamps count as not reachable
 K_MIN, K_MAX = 2200, 6500
 LEAN = False             # a change to a lamp that's on, sent without 'turn on' in front (_send_lean). Off until it's
@@ -93,7 +88,6 @@ class AlexaLink:
         self.kept = False
         self._wait = READ_EVERY
         self._soon: list[float] = []
-        self._odd: set = set()
         for n in ("alexapy", "aiohttp.server", "authcaptureproxy"):
             logging.getLogger(n).setLevel(logging.CRITICAL)
 
@@ -156,59 +150,21 @@ class AlexaLink:
             self.problem = "Not signed in to Alexa"
             return False
         lg = self._new_login(account)
-        ok, t0, err = False, time.time(), ""
+        ok = False
         try:                                         # the kept session, or a new one from its long-lived part
             await lg.load_cookie()
             ok = await lg.test_loggedin()
             if ok:
                 await lg.finalize_login()
-        except Exception as e:
-            err = type(e).__name__
+        except Exception:
+            pass
         if not ok:
-            # the library only says no. Which step, and how long each took, goes to the log; the screen says it's
-            # being tried again (it only says the sign-in has run out when Amazon itself turns the renewal down)
-            _log(f"sign-in didn't go through after {time.time() - t0:.1f} s" + (f" ({err})" if err else ""))
-            refused = await self._why(lg)
             await lg.close()
-            self.problem = "The Alexa sign-in has run out" if refused else "Couldn't sign in to Alexa · trying again"
+            self.problem = "Couldn't sign in to Alexa · trying again"
             return False
-        _log(f"signed in ({time.time() - t0:.1f} s)")
         self.login, self.problem = lg, ""
         self._save()
         return True
-
-    async def _why(self, lg) -> bool:
-        """After a sign-in that didn't go through: each step by itself, timed, to the log. → True if Amazon itself
-        turned the renewal down (the kept sign-in really is no good), False if it's something else (slow, no network)."""
-        import aiohttp
-        refused = False
-        try:
-            head = {k: v for k, v in lg._headers.items() if k.lower() not in ("authorization", "cookie", "csrf", "referer")}
-            async with aiohttp.ClientSession(headers=head, cookie_jar=aiohttp.CookieJar(),
-                                             timeout=aiohttp.ClientTimeout(total=40)) as ses:
-                old, lg._session = lg._session, ses
-                try:
-                    for name, step in (("renew", lg.refresh_access_token), ("exchange", lg.exchange_token_for_cookies),
-                                       ("identity", lg._validate_cookie_identity), ("csrf", lg.get_csrf)):
-                        t = time.time()
-                        try:
-                            r = await step()
-                            _log(f"  {name}: {'yes' if r else 'NO'} ({time.time() - t:.1f} s)")
-                            if not r:
-                                refused = name == "renew" and time.time() - t < 8
-                                break
-                        except Exception as e:
-                            _log(f"  {name}: {type(e).__name__} ({time.time() - t:.1f} s)")
-                            if not isinstance(e, (OSError, asyncio.TimeoutError)):      # not the network: a fault. Where:
-                                import traceback
-                                for line in traceback.format_exc(limit=-8).splitlines():
-                                    _log("   ", line)
-                            break
-                finally:
-                    lg._session = old
-        except Exception as e:
-            _log("  couldn't look into it:", type(e).__name__)
-        return refused
 
     async def sign_in(self, account, say=print, listen="127.0.0.1", address="127.0.0.1", port=8765, limit=600) -> bool:
         """A person signs in on Amazon's own page, reached through a small helper on this machine (the password is
@@ -327,15 +283,12 @@ class AlexaLink:
     def _hs(self, t, c):
         """A lamp's colour as it reports it → hue 0–360, saturation 0–1. Alexa's own scale is that; the ZunPulse bulb
         answered a 'blue' with numbers far outside it (the screen got a colour with a blue of -17850), so anything
-        out of range is brought in — and written to the log once, as reported, to see what scale it's really in."""
+        out of range is brought in."""
         try:
             h, s = float(c.get("hue") or 0), float(c.get("saturation") or 0)
         except (TypeError, ValueError):
             return 0.0, 0.0
         if not (0 <= h <= 360 and 0 <= s <= 1):
-            if t.id not in self._odd:
-                self._odd.add(t.id)
-                _log(f"{t.name} reports its colour out of range: hue {c.get('hue')!r}, saturation {c.get('saturation')!r}, brightness {c.get('brightness')!r}")
             if s > 1:
                 s = s / 100 if s <= 100 else 1.0
             h, s = h % 360, max(0.0, min(1.0, s))
@@ -429,10 +382,7 @@ class AlexaLink:
                     return False
                 body, valid = await get_json_value(r, None, dict)
             return bool(valid and mutation_acknowledged(body, reqs))
-        except Exception as e:
-            if not getattr(self, "_lean_said", False):
-                self._lean_said = True
-                _log("a change without 'turn on' couldn't be sent that way:", type(e).__name__)
+        except Exception:
             return False
 
     async def set(self, id_, on=None, level=None, kelvin=None, rgb=None, hs=None) -> bool:
@@ -445,7 +395,7 @@ class AlexaLink:
     # ---------------------------------------------------------------- keeping up (Room runs this for as long as it's up)
     async def run(self):
         await asyncio.sleep(START_AFTER)
-        last, tries, was = 0.0, 0, None
+        last, tries = 0.0, 0
         while True:
             now = time.time()
             due = [s for s in self._soon if s <= now]
@@ -455,14 +405,11 @@ class AlexaLink:
                 try:
                     if not self.login:
                         ok = await self.open() and await self.find()
-                        if self.login:
-                            _log(f"{len(self.by_name)} of {len(self.names)} lamps found" + (f" · Alexa has nothing called: {self.missing}" if self.missing else ""))
                     elif not self.rows or self.missing:
                         ok = await self.find()
                     ok = bool(self.login) and (ok or bool(self.rows)) and await self.read()
                 except Exception as e:
                     self.problem = "Alexa: " + type(e).__name__
-                    _log("stopped by", type(e).__name__, str(e)[:120])
                 last = time.time()
                 if ok:
                     self._wait, self.problem, tries = READ_EVERY, "", 0
@@ -471,9 +418,6 @@ class AlexaLink:
                 else:                                # Amazon is busy, or has had enough of us: ask less often
                     self._wait = min(BACK_OFF_MAX, self._wait * 2)
                     self.problem = self.problem or "Alexa didn't answer"
-                if ok != was:
-                    _log("reading the lamps" if ok else f"not reading the lamps ({self.problem}) · next try in {self._wait} s")
-                    was = ok
                 self.on_change()
             await asyncio.sleep(0.5)
 

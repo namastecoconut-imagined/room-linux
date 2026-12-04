@@ -21,7 +21,6 @@ import subprocess
 import threading
 import time
 import wave
-from pathlib import Path
 
 import numpy as np
 
@@ -315,9 +314,7 @@ def warm():
 
 
 MODEL, OLD = "saaras:v4", "saarika:v2.5"     # Sarvam's newest (Dec 2026); the one before, kept to fall back on
-_said_old = False
-HEARD = Path(os.path.expanduser("~/.local/state/room/heard"))      # the last few requests, as sent (keep_heard)
-KEEP = 5
+TREBLE = 30.0                                 # dB of treble the request is given before it's sent (treble())
 
 
 def _wav(pcm: np.ndarray) -> bytes:
@@ -325,6 +322,24 @@ def _wav(pcm: np.ndarray) -> bytes:
     with wave.open(buf, "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE); w.writeframes(pcm.astype("<i2").tobytes())
     return buf.getvalue()
+
+
+def treble(pcm: np.ndarray, db: float = TREBLE) -> np.ndarray:
+    """The request with its treble brought back up before Sarvam gets it. The Surface's mics sit behind its enclosure,
+    which takes the sound above ~700 Hz down 20–45 dB — where the consonants are ("living room lamps" came back as
+    "I mean, sarvam, sarvam"). Nothing changes below 700 Hz; the boost rises to db at 4 kHz and stays there, without
+    shifting anything in time; then it's levelled so it can't clip. Measured on the Surface's own recordings, +30 dB
+    puts back about the share of sound a voice normally has there. db 0: as recorded.
+    ("assistant": {"treble": …} in config.json; 0 once the enclosure has openings over the mics.)"""
+    if db <= 0 or not len(pcm):
+        return pcm
+    x = pcm.astype(np.float64)
+    n = 1 << int(np.ceil(np.log2(len(x) * 2)))
+    f = np.fft.rfftfreq(n, 1 / RATE)
+    t = np.clip(np.log2(np.maximum(f, 1) / 700) / np.log2(4000 / 700), 0, 1)
+    y = np.fft.irfft(np.fft.rfft(x, n) * 10 ** (db * t / 20), n)[:len(x)]
+    peak = np.abs(y).max()
+    return (y / peak * 0.9 * 32767).astype(np.int16) if peak > 0 else pcm
 
 
 def _ask(data: bytes, key: str, model: str, keyterms) -> str:
@@ -340,39 +355,14 @@ def _ask(data: bytes, key: str, model: str, keyterms) -> str:
     return (r.json().get("transcript") or "").strip()
 
 
-def sarvam(pcm: np.ndarray, key: str, keyterms=None, model=None) -> tuple[str, str]:
-    """→ (the words, the model that gave them). Saaras v4 with the words to expect; if v4 turns a request down
-    (not the network — that's the same for both), the old model has it, so the assistant never goes deaf over it."""
-    global _said_old
-    data = _wav(pcm)
-    first = model or MODEL
+def sarvam(pcm: np.ndarray, key: str, keyterms=None, boost: float = TREBLE) -> str:
+    """The words. Saaras v4 with the words to expect, the treble brought back first; if v4 turns a request down (not
+    the network — that's the same for both), the old model has it, so the assistant never goes deaf over it."""
+    data = _wav(treble(pcm, boost))
     try:
-        return _ask(data, key, first, keyterms), first
-    except RuntimeError as e:                     # Sarvam answered, but not with words
-        if first == OLD:
-            raise
-        if not _said_old:
-            log(f"{first} turned it down ({e}) — {OLD} for now"); _said_old = True
-        return _ask(data, key, OLD, None), OLD
-
-
-def keep_heard(pcm: np.ndarray, text: str, model: str):
-    """The request as Sarvam got it, and what it made of it: ~/.local/state/room/heard/1.wav … (the newest is 1; only
-    the last few are kept, each replaced in turn). Only on this machine — to listen back when it mishears."""
-    try:
-        HEARD.mkdir(mode=0o700, parents=True, exist_ok=True)
-        for i in range(KEEP - 1, 0, -1):
-            for ext in (".wav", ".txt"):
-                f = HEARD / f"{i}{ext}"
-                if f.exists():
-                    f.replace(HEARD / f"{i + 1}{ext}")
-        (HEARD / "1.wav").write_bytes(_wav(pcm))
-        peak = int(np.abs(pcm.astype(np.int32)).max()) if len(pcm) else 0
-        rms = float(np.sqrt(np.mean(pcm.astype(np.float64) ** 2))) if len(pcm) else 0.0
-        (HEARD / "1.txt").write_text(f"{time.strftime('%a %d %b %H:%M:%S')} · {model} · {len(pcm) / RATE:.1f} s · "
-                                     f"loudest {peak / 32767:.0%} · average {rms / 32767:.1%}\nheard: {text!r}\n")
-    except Exception as e:
-        log("couldn't keep the recording:", repr(e))
+        return _ask(data, key, MODEL, keyterms)
+    except RuntimeError:                          # Sarvam answered, but not with words
+        return _ask(data, key, OLD, None)
 
 
 # ---------------------------------------------------------------- one request

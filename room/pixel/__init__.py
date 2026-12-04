@@ -561,9 +561,8 @@ class Pixel(QObject):
         else:
             item = ids[self._slide_i % len(ids)]
             self._slide_i += 1
-        self.sel["item"] = item
-        self._save.start()
-        self.changed.emit()
+        self.sel["item"] = item                        # (not saved: a slide every 10 s was a write to the disk every 10 s,
+        self.changed.emit()                            # all day; after a restart the slideshow carries on from the last save)
 
         def done(made):
             if made and self._up() and self.on and self.mode == "slideshow" and not self.over:

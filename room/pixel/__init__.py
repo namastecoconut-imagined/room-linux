@@ -44,6 +44,7 @@ MAX_FRAMES = 300
 class Pixel(QObject):
     changed = Signal()
     again = Signal()              # (to the screen) draw the clock face now and send it: the display has just come back
+    progressChanged = Signal()    # an upload got further (its own signal: the rest of what the screen reads stays put)
     redraw = Signal()             # (to the screen) draw what's showing again and send it: the picture tuning changed
     _prepared = Signal(object, object)    # (from a worker thread) what it made, for the function that takes it
 
@@ -108,6 +109,7 @@ class Pixel(QObject):
         from .link import Link                        # (Qt's Bluetooth is only loaded when there's a display to talk to)
         self.link = Link(self.address, self.name)
         self.link.changed.connect(self._link_changed)
+        self.link.progress.connect(self.progressChanged)
         self.link.ready.connect(self._ready)
         if self.sel["held"]:                          # (released: left alone until it's taken back)
             self.link.start()
@@ -121,6 +123,11 @@ class Pixel(QObject):
             threading.Thread(target=lambda: [self._make(i) for i in ids], daemon=True).start()
 
     # ---------------------------------------------------------------- what the screen reads
+    @Property(float, notify=progressChanged)
+    def progress(self):
+        ln = self.link
+        return (ln.sent / ln.total) if ln and ln.total else 0.0
+
     @Property("QVariantMap", notify=changed)
     def view(self):
         ln = self.link
@@ -131,15 +138,21 @@ class Pixel(QObject):
             "name": (ln.name if ln and ln.name else self.name) or "",
             "firmware": (ln.info.get("firmware", "") if ln else "") or ("4.15" if self.demo else ""),
             "on": self.on, "bright": self.bright, "mode": self.mode, "label": self.label,
-            "sending": bool(ln and ln.total), "progress": (ln.sent / ln.total) if ln and ln.total else 0,
+            "sending": bool(ln and ln.total),
             "sel": dict(self.sel), "palette": proto.PALETTE,
             "over": (self.over or {}).get("kind", ""), "overLabel": (self.over or {}).get("label", ""), "overItem": (self.over or {}).get("item", ""),
             "held": bool(self.sel["held"]), "packet": ln.packet if ln and ln.state == "on" else 0, "answer": ln.answer if ln else "",
             "tunes": proto.TUNES,
             "items": self.items,
-            "faceItems": [{"id": k, "name": n, "url": "", "drawn": k[6:]} for k, n in DRAWN.items()] + self.items,
+            "faceItems": self._face_items(),
             "libraryPath": str(self.lib_dir).replace(os.path.expanduser("~"), "~"),
         }
+
+    def _face_items(self):
+        """The drawn faces and the library's pictures, as one list — made again only when the library changes."""
+        if getattr(self, "_fi_of", None) is not self.items:
+            self._fi_of, self._fi = self.items, [{"id": k, "name": n, "url": "", "drawn": k[6:]} for k, n in DRAWN.items()] + self.items
+        return self._fi
 
     def _link_changed(self):
         ln = self.link

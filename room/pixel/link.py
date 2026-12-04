@@ -40,7 +40,8 @@ def _log(text):
 
 
 class Link(QObject):
-    changed = Signal()            # state, name or progress changed
+    changed = Signal()            # state or name changed, an upload began or ended
+    progress = Signal()           # an upload got further (at most five times a second)
     ready = Signal()              # just connected and set up: send it what it should be showing
     mtuRead = Signal(int)
 
@@ -53,6 +54,7 @@ class Link(QObject):
         self.sent, self.total = 0, 0      # the picture going up now, in bytes
         self.answer = ""                  # the last connection check, in words
         self._asked = 0
+        self._told = 0.0
         self._wanted = False
         self._ctl = self._svc = self._wr = self._agent = self._found = None
         self._jobs = []           # ("cmd", bytes) · ("part", bytes, generation)
@@ -288,8 +290,10 @@ class Link(QObject):
         done = self._busy["packets"].pop(0)
         if self._busy["part"]:
             self.sent += len(done)
-            if self.total > 8000:           # (a long upload: the screen shows how far it is)
-                self.changed.emit()
+            now = time.monotonic()          # (a long upload: the screen shows how far it is — it was told after
+            if self.total > 8000 and now - self._told > 0.2:        # every packet, some 190 times for a long message)
+                self._told = now
+                self.progress.emit()
         if self._busy["packets"]:
             return self._write()
         part, self._busy = self._busy["part"], None

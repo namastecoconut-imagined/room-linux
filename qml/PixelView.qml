@@ -36,7 +36,7 @@ Item {
     readonly property string mode: v.mode
     readonly property string label: v.label
     readonly property bool sending: v.sending
-    readonly property int pct: Math.round(v.progress * 100)
+    readonly property int pct: Math.round(pixel.progress * 100)
     readonly property var pal: v.palette
     readonly property string face: Pix.FACE_NAMES[v.sel.face] ? v.sel.face : "orbit"
     readonly property int clockCol: v.sel.clockCol

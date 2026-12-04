@@ -45,6 +45,7 @@ class Pixel(QObject):
     changed = Signal()
     again = Signal()              # (to the screen) draw the clock face now and send it: the display has just come back
     redraw = Signal()             # (to the screen) draw what's showing again and send it: the picture tuning changed
+    _prepared = Signal(object, object)    # (from a worker thread) what it made, for the function that takes it
 
     def __init__(self, cfg=None, demo=False):
         super().__init__()
@@ -75,6 +76,8 @@ class Pixel(QObject):
         self.frames = []
         self.link = None
         self._save = QTimer(self); self._save.setSingleShot(True); self._save.setInterval(800); self._save.timeout.connect(self._write)
+        self._want = 0                                 # the latest thing asked for (a slower, older one is dropped)
+        self._prepared.connect(self._on_prepared)
         if demo:                                       # (checks) sample state, no Bluetooth
             scr = os.environ.get("ROOM_SCREEN", "")
             self.name, self.mode, self.label = "IDM-A99C51", "clockface", "Orbit"
@@ -150,9 +153,22 @@ class Pixel(QObject):
             self.store.write({"sel": self.sel, "on": self.on, "bright": self.bright, "mode": self.mode, "label": self.label,
                               "address": self.address, "name": self.name})
 
+    @Slot(object, object)
+    def _on_prepared(self, then, made):
+        then(made)
+
+    def _later(self, work, then):
+        """A big picture is made ready off the screen's thread (a long message or a large GIF held the screen up for
+        up to a second), and `then` gets it back on the screen's thread — unless something newer was asked for since."""
+        self._want += 1
+        mine = self._want
+        threading.Thread(target=lambda: self._prepared.emit(lambda made: mine == self._want and then(made), work()),
+                         daemon=True).start()
+
     def _showing(self, mode, label):
         """A new thing to stay on the display (it replaces a timer or the face, and ends a slideshow)."""
         self.mode, self.label, self.over = mode, label, None
+        self._want += 1                                # (anything still being made ready for the display is dropped)
         if mode != "slideshow":
             self._slide.stop()
         self._save.start()
@@ -206,7 +222,9 @@ class Pixel(QObject):
             except OSError:
                 pass
         elif self.mode in ("library", "slideshow"):
-            self._send_item(self.sel["item"])
+            item = self.sel["item"]
+            self._later(lambda: self._make(item) if item else None,
+                        lambda made: made and self._up() and self.on and not self.over and self._loop(*made))
             if self.mode == "slideshow":
                 self._slide.start(max(10, int(self.sel["every"])) * 1000)
 
@@ -311,6 +329,7 @@ class Pixel(QObject):
             self._still(proto.png(self.tuner.frame(data)))
         if not self.over or self.over.get("kind") != kind or self.over.get("label") != label:
             self.over = {"kind": kind, "label": label}
+            self._want += 1
             self.changed.emit()
 
     @Slot(str, int, int)
@@ -326,6 +345,7 @@ class Pixel(QObject):
             self._cmd(cmd())
         if what in ("cd_start", "sw_start", "score") and not (self.over and self.over.get("kind") == "native"):
             self.over = {"kind": "native", "label": what}
+            self._want += 1
             self.changed.emit()
 
     @Slot()
@@ -336,7 +356,7 @@ class Pixel(QObject):
     def loopFrame(self, rgba):
         data = bytes(rgba.data())
         if len(data) == proto.N * proto.N * 4:
-            self.frames.append(self.tuner.frame(data))
+            self.frames.append(data)                   # (corrected for LEDs with the rest, in loopEnd's worker)
 
     @Slot(str, str, int)
     def loopEnd(self, mode, label, delay_ms):
@@ -344,17 +364,20 @@ class Pixel(QObject):
         frames, self.frames = self.frames, []
         if not frames:
             return
-        data = proto.gif(frames, delay_ms)
-        if not self.demo:
-            try:
-                tmp = self.gif_path.with_suffix(".tmp")
-                tmp.write_bytes(data)
-                tmp.replace(self.gif_path)
-            except OSError:
-                pass
-        if self._up() and self.on:
-            self._loop("gif", data)
-        self._showing(mode, label)
+        tuner = self.tuner
+
+        def done(data):
+            if not self.demo:
+                try:
+                    tmp = self.gif_path.with_suffix(".tmp")
+                    tmp.write_bytes(data)
+                    tmp.replace(self.gif_path)
+                except OSError:
+                    pass
+            if self._up() and self.on:
+                self._loop("gif", data)
+            self._showing(mode, label)
+        self._later(lambda: proto.gif([tuner.frame(f) for f in frames], delay_ms), done)
 
     def _effect(self):
         cols = [self._tint(i) for i in (self.sel["effCols"] or [1, 3])][:7]
@@ -418,10 +441,11 @@ class Pixel(QObject):
                 Qt.TransformationMode.FastTransformation if small else Qt.TransformationMode.SmoothTransformation)
             img = img.copy((img.width() - n) // 2, (img.height() - n) // 2, n, n)
             rows = b"".join(bytes(img.constScanLine(y))[:n * 4] for y in range(n))
-            flat = bytearray(rows)                    # (see-through parts: black)
-            for i in range(3, len(flat), 4):
-                if flat[i] < 128:
-                    flat[i - 3:i] = b"\0\0\0"
+            flat = bytearray(rows)                    # (see-through parts: black — most pictures have none)
+            if min(flat[3::4]) < 128:
+                for i in range(3, len(flat), 4):
+                    if flat[i] < 128:
+                        flat[i - 3:i] = b"\0\0\0"
             frames.append(self.tuner.frame(bytes(flat)))
             delays.append(max(20, rd.nextImageDelay() or 100))
             if not rd.supportsAnimation():
@@ -474,10 +498,16 @@ class Pixel(QObject):
     @Slot(str)
     def show(self, item):
         """A saved picture, on the display."""
-        if self.demo or self._make(item):
-            self.sel["item"] = item
-            self._send_item(item)
-            self._showing("library", self._name(item))
+        def done(made):
+            if self.demo or made:
+                self.sel["item"] = item
+                if made and self._up() and self.on:
+                    self._loop(*made)
+                self._showing("library", self._name(item))
+        if self.demo:
+            done(None)
+        else:
+            self._later(lambda: self._make(item), done)
 
     @Slot(str)
     def remove(self, item):
@@ -519,9 +549,13 @@ class Pixel(QObject):
             item = ids[self._slide_i % len(ids)]
             self._slide_i += 1
         self.sel["item"] = item
-        self._send_item(item)
         self._save.start()
         self.changed.emit()
+
+        def done(made):
+            if made and self._up() and self.on and self.mode == "slideshow" and not self.over:
+                self._loop(*made)
+        self._later(lambda: self._make(item), done)
 
     # ---------------------------------------------------------------- the assistant's face
     @Slot()
@@ -540,6 +574,7 @@ class Pixel(QObject):
         if self.demo or self._send_item(item):
             log(f"face up: {self._name(item)}")
             self.over = {"kind": "face", "label": self._name(item), "item": item}
+            self._want += 1
             self.changed.emit()
 
     @Slot()
@@ -551,6 +586,7 @@ class Pixel(QObject):
     def power(self, on):
         self.on = bool(on)
         self.over = None
+        self._want += 1
         if self._up():
             self._cmd(proto.power(self.on))
             if self.on:

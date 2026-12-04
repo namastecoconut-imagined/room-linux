@@ -161,12 +161,16 @@ def _lzw(indices):
 def gif(frames, delay_ms):
     """Frames (each N*N*4 RGBA bytes) as a looping GIF: one palette for them all, each frame drawn over the last.
     delay_ms: one number for every frame, or a list with one for each."""
+    # (each frame's dots as (r, g, b) by slicing and zip — the work is done inside Python, not dot by dot in it:
+    # about ten times quicker for a long message or a big library picture)
     shift = 0
     while True:                             # at most 256 colours: drop low bits until they fit (art is one hue: it fits)
+        low = bytes(i >> shift for i in range(256))
+        dots = [list(zip(f[0::4].translate(low), f[1::4].translate(low), f[2::4].translate(low))) for f in frames]
         seen = {}
-        for f in frames:
-            for i in range(0, len(f), 4):
-                seen.setdefault((f[i] >> shift, f[i + 1] >> shift, f[i + 2] >> shift), len(seen))
+        for d in dots:
+            for c in dict.fromkeys(d):      # (each colour once, in the order first met)
+                seen.setdefault(c, len(seen))
         if len(seen) <= 256:
             break
         shift += 1
@@ -177,9 +181,9 @@ def gif(frames, delay_ms):
     out = bytearray(b"GIF89a" + struct.pack("<HHBBB", N, N, 0x80 | 0x70 | (bits - 1), 0, 0) + bytes(table))
     out += b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"
     delays = delay_ms if isinstance(delay_ms, (list, tuple)) else [delay_ms] * len(frames)
-    for f, ms in zip(frames, delays):
+    for d, ms in zip(dots, delays):
         cs = max(2, int(ms / 10 + 0.5))
-        idx = bytes(seen[(f[i] >> shift, f[i + 1] >> shift, f[i + 2] >> shift)] for i in range(0, len(f), 4))
+        idx = bytes(map(seen.__getitem__, d))
         out += b"\x21\xf9\x04\x04" + struct.pack("<H", cs) + b"\x00\x00"
         out += b"\x2c" + struct.pack("<HHHH", 0, 0, N, N) + b"\x00" + _lzw(idx)
     out += b"\x3b"
@@ -216,11 +220,9 @@ class Tuner:
         return _c255(r * t["r"] / 100), _c255(g * t["g"] / 100), _c255(b * t["b"] / 100)
 
     def frame(self, rgba):
-        out, memo = bytearray(len(rgba)), {}
-        for i in range(0, len(rgba), 4):
-            key = (rgba[i], rgba[i + 1], rgba[i + 2])
-            c = memo.get(key)
-            if c is None:
-                c = memo[key] = self.one(*key)
-            out[i], out[i + 1], out[i + 2], out[i + 3] = c[0], c[1], c[2], 255
+        dots = list(zip(rgba[0::4], rgba[1::4], rgba[2::4]))
+        memo = {c: self.one(*c) for c in dict.fromkeys(dots)}       # (each colour worked out once)
+        r, g, b = zip(*map(memo.__getitem__, dots)) if dots else ((), (), ())
+        out = bytearray(len(rgba))
+        out[0::4], out[1::4], out[2::4], out[3::4] = bytes(r), bytes(g), bytes(b), b"\xff" * len(dots)
         return bytes(out)

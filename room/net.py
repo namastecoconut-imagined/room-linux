@@ -36,9 +36,13 @@ def request(method: str, url: str, done=None, headers: dict | None = None, body:
 
     def finished():
         status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute) or 0
-        data = bytes(reply.readAll().data())
+        data = bytes(reply.readAll().data()) if reply.isOpen() else b""     # (aborted on timeout: already closed)
         if reply.error() != QNetworkReply.NetworkError.NoError and not status:
             status = 0
+            # No answer at all (timed out, connection lost): the connection it went over isn't trusted again. On 4 Dec
+            # the IPv6 default route went away under an open connection to api.spotify.com; Qt kept reusing that dead
+            # connection and every Spotify call timed out until Room was restarted. A fresh one finds a way that works.
+            nam().clearConnectionCache()
         reply.deleteLater()
         if done:
             try:

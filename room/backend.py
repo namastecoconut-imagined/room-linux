@@ -699,9 +699,17 @@ class Room(QObject):
         lv, k = self.ROOM_SCENES.get(scene, (60, 2700))
         self.lights.set_room(name, on=True, level=lv, kelvin=k)
 
+    @Slot(result="QVariantList")
+    def houseScenes(self):
+        """The Scenes sheet's cards: [name, what it does] — scenes.json's, else the built-in four."""
+        return self.lights.house_scenes()
+
     @Slot(str)
     def houseScene(self, scene):
-        """Evening: every room warm at half. Movie: the panel's room very low, the rest off. Night / All off."""
+        """One written in scenes.json; else the built-in: Evening: every room warm at half. Movie: the panel's room
+        very low, the rest off. Night / All off."""
+        if self.lights.apply_house(scene):
+            return
         if scene == "Evening":
             self.lights.set_room(None, on=True, level=50, kelvin=2500)
         elif scene == "Movie":

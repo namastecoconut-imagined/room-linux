@@ -10,7 +10,33 @@ A lamp in config.json is one of:
 from PySide6.QtCore import QObject, Signal
 
 from .alexalights import AlexaClient, key_of
-from .config import State
+from .config import CONFIG_DIR, State
+
+SCENES = CONFIG_DIR / "scenes.json"
+
+
+def read_scenes() -> dict:
+    """What the scenes and presets do to each lamp, as written in ~/.config/room/scenes.json (scenes.example.json
+    shows the shape; Room never writes it). Without the file, or a room not in it, the built-in ones below."""
+    import json
+    try:
+        d = json.loads(SCENES.read_text())
+        return d if isinstance(d, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except Exception as e:
+        print(f"[room] scenes.json couldn't be read ({e}) — using the built-in scenes", flush=True)
+        return {}
+
+
+def _spec(x: dict) -> list:
+    """{"on", "level", "kelvin", "rgb"} → [on, level, kelvin, r, g, b] (r < 0: no colour), the presets' shape."""
+    if not isinstance(x, dict) or x.get("on") is False:
+        return [0, 0, 0, -1, 0, 0]
+    rgb = x.get("rgb")
+    if rgb and len(rgb) == 3:
+        return [1, int(x.get("level", 100)), 0, int(rgb[0]), int(rgb[1]), int(rgb[2])]
+    return [1, int(x.get("level", 100)), int(x.get("kelvin", 2700)), -1, 0, 0]
 from .wiz import WizClient, norm_mac
 
 # a room's four presets (from the tablet, 26 Nov): each sets every lamp its own way. A room with bedside lamps (the
@@ -117,6 +143,7 @@ class Lights(QObject):
         self.alexa = AlexaClient([d.get("alexa") or d.get("name", "") for d in devices if d.get("type") == "alexa"])
         self.alexa.changed.connect(self.changed)
         self._saved = State("presets").read()          # the presets kept over (room → [{name, lamps}])
+        self.scenes = read_scenes()                    # what each scene does, as written in scenes.json
         # each lamp's own colours (the calibrator on the Room screen): lamp id → {swatch name: [hue, strength]} —
         # what that lamp is sent for that dot, set by eye. A lamp without one gets the standard (cal_get).
         self._cal = State("colours").read()
@@ -221,6 +248,16 @@ class Lights(QObject):
         bed = any("bedside" in n for n in names)
         saved = {p.get("name"): p for p in (self._saved.get(room.get("name", "")) or [])}
         out = []
+        mine = (self.scenes.get("rooms") or {}).get(room.get("name", ""))
+        if isinstance(mine, list) and mine:                # written in scenes.json: each lamp by its name
+            for e in mine[:4]:
+                each = {str(k).lower(): v for k, v in (e.get("lamps") or {}).items()}
+                lamps = {mac: _spec(each.get(n, each.get(mac, each.get("*", {"on": False})))) for mac, n in zip(macs, names)}
+                p = {"name": str(e.get("name", "Scene")), "about": str(e.get("about", "")), "saved": False, "lamps": lamps}
+                if p["name"] in saved:
+                    p.update(about="Saved · as you set it", saved=True, lamps=dict(saved[p["name"]].get("lamps") or {}))
+                out.append(p)
+            return out
         for i in range(4):
             if bed:
                 name, about = BEDROOM[i]
@@ -270,6 +307,38 @@ class Lights(QObject):
             all_[r.get("name", "")] = mine + [{"name": name, "lamps": lamps}]
         State("presets").write(all_)
         self.changed.emit()
+
+    # ---------------------------------------------------------------- scenes for the whole house (scenes.json "house")
+    HOUSE = [("Evening", "Warm, 50% everywhere"), ("Movie", "{here} low, rest off"), ("Night", "{here} glowing, rest off"), ("All off", "Every light")]
+
+    def house_scenes(self) -> list[list]:
+        """→ [[name, about]] for the Scenes sheet: from scenes.json, else the built-in four."""
+        mine = self.scenes.get("house")
+        here = self.here or "This room"
+        if isinstance(mine, list) and mine:
+            return [[str(e.get("name", "Scene")), str(e.get("about", "")).replace("{here}", here)] for e in mine]
+        return [[n, a.replace("{here}", here)] for n, a in self.HOUSE]
+
+    def apply_house(self, name: str) -> bool:
+        """A house scene from scenes.json: each room as its entry says (a room's own name, "here" for the panel's room,
+        "*" for the rest; a room with no entry is left alone). False when the file doesn't define it."""
+        e = next((x for x in (self.scenes.get("house") or []) if isinstance(x, dict) and x.get("name") == name), None)
+        if not e:
+            return False
+        rooms = {str(k): v for k, v in (e.get("rooms") or {}).items()}
+        for r in self.rooms:
+            n = r.get("name", "")
+            spec = rooms.get(n, rooms.get("here") if n == self.here and "here" in rooms else rooms.get("*"))
+            if spec is None:
+                continue
+            x = _spec(spec)
+            if not x[0]:
+                self.set_room(n, on=False)
+            elif x[3] >= 0:
+                self.set_room(n, on=True, level=x[1], rgb=x[3:6])
+            else:
+                self.set_room(n, on=True, level=x[1], kelvin=x[2] or 2700)
+        return True
 
     def _bulbs(self, room: dict):
         for d in room.get("devices", []):

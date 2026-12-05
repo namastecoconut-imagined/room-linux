@@ -68,7 +68,7 @@ journalctl --user -u room -f                                          # live log
 | `qml/Field.qml` + `shaders/field.frag` | the background: four soft lights in the cover's colours, drifting, swelling with sound (GPU shader) |
 | `qml/StandbyWords.qml` | music standby's giant drifting words, blurred sideways |
 | `room/alexa.py` · `room/alexalights.py` | lamps only Alexa reaches (the living room's bulbs and smart plugs): a lamp of `"type": "alexa"` in config.json, by its name in the Alexa app. One request reads them all (every minute, and after a change); a plug is on or off. The sign-in is kept in `~/.local/state/room/alexa/` (never in the repo); its library is `requirements-alexa.lock`. Try it alone: `python room/alexa.py` is not the way (the folder's own `calendar.py` gets in) — copy the file out, or use it through Room |
-| `qml/RoomView.qml` · `qml/Sheet.qml` | one room's controls, with its four presets (tap to use, hold to keep the room as it is now: `~/.local/state/room/presets.json`) · the scenes, speakers and library sheets |
+| `qml/RoomView.qml` · `qml/Sheet.qml` | one room's controls, with its four presets (from `~/.config/room/scenes.json`; tap to use, hold to keep the room as it is now: `~/.local/state/room/presets.json`) · the scenes, speakers and library sheets |
 | `qml/ClockView.qml` | the Clock screen: next alarm, timers, alarms, the alarm editor sheet |
 | `qml/WeatherView.qml` | the Weather screen: now, the rain to expect, the next 12 hours as one line, three days |
 | `qml/RemindersView.qml` | the Reminders screen: the next one large on a card (Done · In 1 hour · Tomorrow), the rest beside it (tap to tick, hold to delete); new ones are asked for (the assistant) |
@@ -102,6 +102,21 @@ Its own program in `assistant/` (its own service, `room-assistant`; see `assista
 or kept. It brings the screen back at a sound, and while music plays the background's lights swell with it.
 Settings → More settings → Sound turns it off. `room/output.py` keeps the Surface's own speakers at full underneath
 the volume slider and puts music streams that were left turned down back to full when Room starts.
+
+## Scenes: what they do to the lights
+
+Two kinds, both written down in `~/.config/room/scenes.json` (copy `scenes.example.json` there to start; Room reads it
+at start and never writes it; without it, or for a room not in it, the built-in ones apply):
+
+- **House scenes** — Home → Scenes: one card each, for every room at once. Each names the rooms it touches (a room's
+  own name, `here` for the room the panel is in, `*` for the rest; a room left out is left alone).
+- **A room's presets** — the four buttons at the bottom of the Room screen: every lamp its own way, by the lamp's name
+  in config.json (`*` for any lamp not named; a lamp left out is off). Hold a preset on the screen to keep the room as
+  it is now in its place (`~/.local/state/room/presets.json`) — that wins over the file until the file's name changes.
+
+A lamp or room is set with `on` (false = off), `level` 1–100, and `kelvin` 2200–6500 (2200 candle, 2700 warm, 4000
+neutral, 6500 daylight) or `rgb`. A lamp on an Alexa plug only follows on and off. The assistant's "make it cosy" and
+the like set the lights by mood (see `assistant/brain.py`), not through these scenes.
 
 ## Burn-in care
 

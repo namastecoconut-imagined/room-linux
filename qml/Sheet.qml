@@ -50,13 +50,9 @@ Item {
             visible: sh.shown === "scenes"
             x: 36; y: 72; spacing: 16
             Repeater {
-                model: {
-                    var here = room.here || "This room"
-                    return [["Evening", "Warm, 50% everywhere"], ["Movie", here + " low, rest off"],
-                            ["Night", here + " glowing, rest off"], ["All off", "Every light"]]
-                }
+                model: room.houseScenes()                  // (scenes.json, or the built-in four)
                 Press {
-                    width: (1280 - 72 - 48) / 4; height: 200; pressScale: 0.97
+                    width: (1280 - 72 - 48) / Math.max(4, room.houseScenes().length) - (room.houseScenes().length > 4 ? 16 : 0); height: 200; pressScale: 0.97
                     onTapped: { room.houseScene(modelData[0]); sh.close() }
                     Rectangle { anchors.fill: parent; radius: 16; color: "transparent"; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.14) }
                     Serif { x: 22; y: 22; text: modelData[0]; font.pixelSize: 46 }

@@ -6,6 +6,12 @@ Quick app (PySide6) with its own voice assistant. This covers 8–10 November 20
 
 ---
 
+## 5 Dec 2026: the pixel display leaves the Surface
+- `room/pixel`, the Pixel screen (`qml/PixelView.qml`, `pixeldata.js`, `PixelBackdrop.qml`, `shaders/pixelbg.frag`, the Doto
+  font) and Room's Bluetooth link to the display are taken out: the display is driven from another device now, by the
+  standalone `pixel` package (github.com/namastecoconut-imagined/pixel) extracted from here, drawing for drawing.
+- Home's row of buttons loses Pixel; Bluetooth settings list an `IDM-…` display like any other device.
+
 ## v1.1 — 10 Nov 2026, late evening: stable and cool
 - **Sound kept dropping, and the Bluetooth speaker kept disconnecting.**
   - Cause: echo cancelling's stream (the mic and the speakers in one) got PipeWire killed every 8 s, taking all

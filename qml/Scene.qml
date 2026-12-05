@@ -29,7 +29,6 @@ Item {
     signal openClock()
     signal openWeather()
     signal openReminders()
-    signal openPixel()
     signal openSettings()
     signal goHome()
 
@@ -52,8 +51,7 @@ Item {
     readonly property bool wV: cur === "weather"
     readonly property bool remV: cur === "reminders"
     readonly property bool setV: cur === "settings"
-    readonly property bool pxV: cur === "pixel"
-    readonly property bool scV: cV || wV || remV || setV || pxV      // the redesigned screens (pass 2)
+    readonly property bool scV: cV || wV || remV || setV      // the redesigned screens (pass 2)
     readonly property bool menu: rV || oV
 
     // ---------------------------------------------------------------- what's playing
@@ -271,7 +269,6 @@ Item {
     }
     Field {
         id: bg
-        active: !pxBack.covers                         // (the Pixel screen's own ground is over it)
         soft: sc.waking
         cover: sc.field
         mode: sc.rV ? "room" : sc.wV ? "weather" : sc.m ? "music" : "idle"
@@ -288,13 +285,6 @@ Item {
         external: sc.sV && sc.musicFace && words.opacity > 0.002      // music standby: in step with the words (30 a second)
         glassRect: card.opacity > 0.01 ? Qt.rect(card.x, card.y, card.width, card.height) : Qt.rect(0, 0, 0, 0)
         glassA: card.opacity
-    }
-    PixelBackdrop {
-        id: pxBack
-        x: -40; y: -40; width: parent.width + 80; height: parent.height + 80
-        running: sc.pxV
-        opacity: sc.pxV ? 1 : 0; visible: opacity > 0.01
-        Behavior on opacity { NumberAnimation { duration: Theme.fadeMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.ease } }
     }
 
     // ================================================================= standby scenes (HANDOFF.md, tools/scenes)
@@ -866,7 +856,6 @@ Item {
         if (remV) remV_.catSpots(sc, out)
         if (cV) clockV.catSpots(sc, out)
         if (setV) setV_.catSpots(sc, out)
-        if (pxV) pixelV.catSpots(sc, out)
         // the seek bar's line, while a song's showing: only for pushing the playhead along (use: "push")
         if (prog.opacity > 0.5 && (hV || pV || (sV && m)))
             out.push({ id: "seek", x0: prog.x, x1: prog.x + prog.width, y: prog.y, use: "push" })
@@ -956,7 +945,6 @@ Item {
             Btn { text: "Weather"; onTapped: sc.openWeather() }
             Btn { text: "Reminders"; onTapped: sc.openReminders() }
             Btn { text: "Scenes"; onTapped: sc.sheet = "scenes" }
-            Btn { text: "Pixel"; onTapped: sc.openPixel() }
         }
     }
     // top bar, right: the mic · settings (the lights' All off is with the lights now, as on the tablet)
@@ -1005,7 +993,7 @@ Item {
         order: 15
         x: 150; y: 34; width: 300; height: 44
         opacity: (sc.scV ? 1 : 0) * sc.hk
-        Mono { anchors.verticalCenter: parent.verticalCenter; color: Theme.w62; text: "/ " + (sc.cV ? "Clock" : sc.wV ? "Weather" : sc.remV ? "Reminders" : sc.setV ? "Settings" : sc.pxV ? "Pixel display" : "") }
+        Mono { anchors.verticalCenter: parent.verticalCenter; color: Theme.w62; text: "/ " + (sc.cV ? "Clock" : sc.wV ? "Weather" : sc.remV ? "Reminders" : sc.setV ? "Settings" : "") }
     }
     Mover {
         id: scrTop
@@ -1227,7 +1215,6 @@ Item {
         WeatherView { id: weatherV_; shown: sc.wV }
         RemindersView { id: remV_; shown: sc.remV }
         SettingsView { id: setV_; shown: sc.setV }
-        PixelView { id: pixelV; shown: sc.pxV; now: sc.now }
     }
 
     // ================================================================= the sheets

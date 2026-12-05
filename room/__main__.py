@@ -112,11 +112,6 @@ def main():
 
     def stop_now(*_):
         try:
-            if held.get("pixel"):
-                held["pixel"].farewell()                 # the display left on its own clock (it keeps time)
-        except Exception as e:
-            print(f"[room] pixel farewell: {e!r}", flush=True)
-        try:
             if held.get("room") and held["room"].mic:
                 held["room"].mic.stop()
         finally:
@@ -143,13 +138,8 @@ def main():
     cfg = config.load()
     room = Room(cfg)
 
-    # the pixel display (room/pixel): its link is kept up all the time, whatever screen is showing
-    from .pixel import Pixel
-    pixel = Pixel(cfg, demo=room.demo)
-
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("room", room)
-    engine.rootContext().setContextProperty("pixel", pixel)
     engine.rootContext().setContextProperty("shaderDir", QUrl.fromLocalFile(str(ROOT / "shaders") + "/").toString())
     engine.rootContext().setContextProperty("startScreen", os.environ.get("ROOM_SCREEN", "home"))
     engine.rootContext().setContextProperty("showDead", os.environ.get("ROOM_SHOW_DEAD") == "1")   # (checks) the dead strips, in red
@@ -160,18 +150,12 @@ def main():
     if not engine.rootObjects():
         sys.exit(1)
     win = engine.rootObjects()[0]
-    pixel.start()
-    held["pixel"] = pixel
     pointer = Pointer(app)  # noqa: F841
     held["room"] = room
     pointer.room = room
 
     room.start()
     code = app.exec()
-    try:
-        pixel.farewell()
-    except Exception as e:
-        print(f"[room] pixel farewell: {e!r}", flush=True)
     if room.mic:
         room.mic.stop()   # the sound-level reader goes with Room
     # and then just end. Tearing the screens and Python down piece by piece crashed (a segfault on every restart —

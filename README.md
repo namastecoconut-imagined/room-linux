@@ -125,44 +125,9 @@ at night. To check them:
 
 ## The pixel display
 
-A 32 × 32 dot display on Bluetooth (an iDotMatrix panel, name `IDM-…`) is run from Room: Home → Pixel. It only shows
-what's sent to it and takes one connection at a time, so Room holds the link all the time (`room/pixel/link.py`):
-it connects when the display is seen, sets its clock, and reconnects by itself. `[pixel]` lines in the log say what
-the link is doing: `journalctl --user -u room | grep '\[pixel\]'`.
-
-- **Clock:** 12 faces, all drawn by Room and sent again each minute (each second with the seconds dot), whatever
-  screen Room is on. Only the first still in a run is preceded by the picture-mode command, so the display doesn't
-  blank between frames.
-  Two colours (a switch on the Clock tab): the hours, the minutes and the seconds dot each in their own colour.
-- **Art:** 14 loops of 48 frames, sent once; the display plays them by itself. Look: Grid (seen through the lattice,
-  every 2nd dot lit) or Full.
-- **Light:** the display's own 7 effects in 2–7 colours, or one colour: glowing on the grid (every 2nd dot, a slow
-  glow passing over; a loop drawn by Room) or the display's own fill.
-- **Timers:** a countdown, a stopwatch or a scoreboard — drawn by Room in the Grid's language ("Grid": the lattice's
-  outer ring runs down or fills), in the clock's big digits ("Minimal"), or the display's own screens ("Built-in"). They're up for now: when one ends, what was showing comes back.
-- **Text:** a scrolling message (typed on the on-screen keyboard), in a colour, speed and typeface — Grid (5 × 7
-  letters on every 2nd dot, over the lattice) or Sans, Serif or Mono in a size and look.
-- **Library:** GIFs and pictures kept in `~/.local/state/room/pixel-library/` on the Surface — copy files in from the
-  Mac (`scp picture.gif namastecoconut@fedora.local:.local/state/room/pixel-library/`). Tap one to show it; tick
-  some and start a slideshow (it carries on after a restart).
-- **Assistant face:** what goes up on the display from the moment the assistant hears "Alexa" until it's done —
-  9 faces Room draws in the Grid clock face's style (Look, Talk, Wink, Nod, Happy, Smile, Listen, Think, Hi; in a
-  colour you pick) and any Library picture. Ticked ones take turns, or come up at random.
-- **Setup:** night dimming (the display dims itself between two times); picture tuning (presets, or value by value —
-  what's showing is sent again with each change); flip 180°; a connection check; and Release display, which lets
-  go of the link so the web app or the phone app can connect (Take it back to return).
-- The screen has a look of its own: black, with a lattice of dots like the display's unlit LEDs, lit warm around
-  the display and slowly moving (`shaders/pixelbg.frag`, in `qml/PixelBackdrop.qml`; Room's usual background stops
-  while it's up), and its big type (the title, timers, panel titles) in dot-matrix letters with round dots (Doto, rounded, `assets/fonts/Doto-Round.ttf`, SIL Open Font License).
-- Brightness and on / off are in the screen's top bar. What's showing and every choice are kept in
-  `~/.local/state/room/pixel.json`, so the display comes back the same after a restart or a power cut.
-- The pictures are drawn in `qml/pixeldata.js` (from pixelcontrol.html, the web app this was ported from), and
-  `room/pixel/proto.py` turns them into the display's bytes — the same bytes as the web app's.
-- When Room stops (the Surface shutting down, a restart, an update) with a clock face showing, it leaves the display
-  on its own clock, which keeps time without Room; Room puts its own face back when it's running again.
-- If the screen ever stops answering: `systemctl --user kill -s USR1 room` writes where every thread is to the log
-  (`journalctl --user -u room -n 80`), without stopping Room.
-- `"pixel": false` in config.json: no link at all (so the web app or the phone app can connect to the display).
+The 32 × 32 Bluetooth dot display is no longer run from the Surface (5 Dec 2026). Everything it did — the protocol,
+the clock faces, art, timers, text, the assistant's faces, the link — lives on as its own package, `pixel`
+(github.com/namastecoconut-imagined/pixel), ready for any device; its state file and library are the same shape as Room's were.
 
 ## Buttons and screen
 

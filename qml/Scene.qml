@@ -280,7 +280,8 @@ Item {
         // standby: darker overall, so its lights must differ more from the base to keep their movement visible;
         // a bright cover dims standby further (the words are light)
         pop: sc.sV ? 1.8 : sc.wV ? 1.0 : 1.45          // (the sky is a set palette: as designed)
-        // night hours (config nightStart–nightEnd): standby goes black, as the tablet's did — no lights, no scene
+        // night hours (config nightStart–nightEnd): standby goes black, as the tablet's did — the lights out, the
+        // scenes still drawn (their night skies) over black
         dim: sc.sV ? (sc.night ? 1 : 0.35 + 0.5 * sc.lift) : sc.wV ? 0.1 : sc.pV || sc.scV ? Math.max(0.1, sc.lift) : sc.oV ? 0.3 : sc.lift
         fps: sc.sV ? (sc.night ? 8 : sc.dayTime ? 12 : 10) : 20
         external: sc.sV && sc.musicFace && words.opacity > 0.002      // music standby: in step with the words (30 a second)
@@ -298,7 +299,7 @@ Item {
     // standby exactly as it was. The drawing itself: SceneArt.qml (two of them: the one showing, the next one loading).
     readonly property var scnL: SceneData.layout
     readonly property bool scenesOn: room.cats && room.panel.standbyScenes !== false
-    readonly property bool scn: sV && !m && scenesOn && !night        // (at night: black, nothing drawn)
+    readonly property bool scn: sV && !m && scenesOn                  // (at night too: the scenes' night skies over black)
     property string scnId: ""                 // the scene the time and statuses are placed for
     property int scnSlot: 0                   // which SceneArt is showing
     property string scnKeyA: ""

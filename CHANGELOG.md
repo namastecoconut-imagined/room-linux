@@ -17,8 +17,9 @@ Quick app (PySide6) with its own voice assistant. This covers 8–10 November 20
 - The Room screen's lights, redone: every lamp's row has a switch (a smart plug says "on or off", a bulb its level and
   a line to drag); tap names to pick any number of lamps and the controls act on them ("Pick all" / "None"); warmth is
   a line from candle to daylight instead of four chips; "Calibrate" is "Match by eye". `backend.setLampsLevel/Kelvin/Colour`.
-- Night hours (nightStart–nightEnd): standby is black, as the tablet's was — the background's lights and the drawn
-  scenes stay off, the clock and the day's facts a shade dimmer over black (the cats sleep on, as before). Check: sbnight.
+- Night hours (nightStart–nightEnd): standby is black, as the tablet's was — the background's lights are out, the
+  scenes still draw (their night skies) over black, the clock and the day's facts a shade dimmer (the cats sleep on,
+  as before). Check: sbnight.
 - Scenes leaves the top bar, and the whole-house Scenes sheet with it: with one room on the panel, its four presets
   are the scenes (`scenes.json` keeps only `rooms`; a `house` section is ignored). `backend.houseScenes/houseScene/roomScene/night` go.
 - The tripod lamp can't do colour temperature (it only dims, and goes dark at 2200 K): a lamp with a `"Warm"` tuning in

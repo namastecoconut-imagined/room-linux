@@ -60,6 +60,22 @@ if [ -f ~/.config/systemd/user/room-assistant.service ] && [ ! -f "$D/perf.conf"
   printf '[Service]\nCPUWeight=1000\nIOWeight=1000\n' > "$D/perf.conf"
   systemctl --user daemon-reload
 fi
+# …and the panel's drawing and the Surface's own Spotify don't lose to it: with only the assistant weighted, a burst of
+# its work (Sarvam's treble, Smart Turn) left Room and Soloist a tenth of the processor (5 Dec). The same weight for
+# both; Soloist a little ahead in the queue too, so a song never waits on a redraw
+D=~/.config/systemd/user/room.service.d
+if [ -f ~/.config/systemd/user/room.service ] && [ ! -f "$D/perf.conf" ]; then
+  mkdir -p "$D"
+  printf '[Service]\nCPUWeight=1000\nIOWeight=1000\n' > "$D/perf.conf"
+  systemctl --user daemon-reload
+fi
+D=~/.config/systemd/user/room-spotify.service.d
+if [ -f ~/.config/systemd/user/room-spotify.service ] && [ ! -f "$D/perf.conf" ]; then
+  mkdir -p "$D"
+  printf '[Service]\nCPUWeight=1000\nNice=-5\n' > "$D/perf.conf"
+  systemctl --user daemon-reload
+  systemctl --user set-property --runtime room-spotify.service CPUWeight=1000   # (Nice waits for its next restart)
+fi
 command -v powerprofilesctl >/dev/null && [ "$(powerprofilesctl get 2>/dev/null)" = performance ] && powerprofilesctl set balanced 2>/dev/null || true
 # Room's cool power profile (scripts/cool.sh, needs the password once — so room-update only reminds)
 command -v tuned-adm >/dev/null && ! tuned-adm active 2>/dev/null | grep -q ': room$' && \

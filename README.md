@@ -71,6 +71,7 @@ journalctl --user -u room -f                                          # live log
 | `qml/RoomView.qml` · `qml/Sheet.qml` | one room's controls, with its four presets (from `~/.config/room/scenes.json`; tap to use, hold to keep the room as it is now: `~/.local/state/room/presets.json`) · the speakers and library sheets |
 | `qml/ClockView.qml` | the Clock screen: next alarm, timers, alarms, the alarm editor sheet |
 | `qml/WeatherView.qml` | the Weather screen: now, the rain to expect, the next 12 hours as one line, three days |
+| `qml/ShoppingView.qml` | the Shopping list screen: what's to get large on a card, a box to type one in (the on-screen keyboard), the list beside it (tap to tick, hold to delete, "Clear got"); the assistant adds, ticks and reads it ("add milk to the list", "got the eggs", "what's on the list?"); kept in `~/.local/state/room/things.json` |
 | `qml/RemindersView.qml` | the Reminders screen: the next one large on a card (Done · In 1 hour · Tomorrow), the rest beside it (tap to tick, hold to delete); new ones are asked for (the assistant) |
 | `qml/SettingsView.qml` | the Settings screen: brightness, Wi-Fi (join with a password), Bluetooth, web browser / desktop / shut down (asks first); More settings (a sheet): the cats, clock & night, standby, sound, updates |
 | `qml/Keyboard.qml` | the on-screen keyboard (the Wi-Fi password): rises when a text box is typed in, lifts the sheet above it |

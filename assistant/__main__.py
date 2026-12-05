@@ -198,6 +198,8 @@ class Assistant:
         text = WAKE_WORDS.sub("", text).strip()
         if about == "reminder" and text and not re.search(r"\bremind", text, re.I):
             text = "Remind me to " + text[0].lower() + text[1:]      # "water the plants at six" → a reminder
+        if about == "shopping" and text and not re.search(r"\b(list|add|need|got)\b", text, re.I):
+            text = "Add " + text[0].lower() + text[1:] + " to the shopping list"      # "milk and eggs" → on the list
         heard_at = time.time()
         log(f"heard {text!r} · {info.get('spoke', 0):.1f} s of speech · words {heard_at - t0 - info.get('took', 0):.2f} s after you stopped")
         if not text:

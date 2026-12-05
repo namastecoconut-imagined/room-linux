@@ -17,6 +17,11 @@ Quick app (PySide6) with its own voice assistant. This covers 8–10 November 20
 - The Room screen's lights, redone: every lamp's row has a switch (a smart plug says "on or off", a bulb its level and
   a line to drag); tap names to pick any number of lamps and the controls act on them ("Pick all" / "None"); warmth is
   a line from candle to daylight instead of four chips; "Calibrate" is "Match by eye". `backend.setLampsLevel/Kelvin/Colour`.
+- A shopping list: a Shopping screen (top bar) — what's to get large on a card, a box to type one in, the list beside
+  it (tap to tick off, hold to delete, "Clear got"); Home and standby show "Shopping · 3 to get"; the assistant adds,
+  ticks off, removes and reads it ("add eggs and butter to the list", "got the milk", "what do we need?"). Kept with
+  the alarms and reminders in things.json (`things.add_item` …; `backend.addItem/toggleItem/deleteItem/clearGot`;
+  voice kinds list_add / list_got / list_remove / list_clear). Check: shopping.
 - Night hours (nightStart–nightEnd): standby is black, as the tablet's was — the background's lights are out, the
   scenes still draw (their night skies) over black, the clock and the day's facts a shade dimmer (the cats sleep on,
   as before). Check: sbnight.

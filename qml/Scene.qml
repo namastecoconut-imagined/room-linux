@@ -29,6 +29,7 @@ Item {
     signal openClock()
     signal openWeather()
     signal openReminders()
+    signal openShopping()
     signal openSettings()
     signal goHome()
 
@@ -50,8 +51,9 @@ Item {
     readonly property bool cV: cur === "clock"
     readonly property bool wV: cur === "weather"
     readonly property bool remV: cur === "reminders"
+    readonly property bool shopV: cur === "shopping"
     readonly property bool setV: cur === "settings"
-    readonly property bool scV: cV || wV || remV || setV      // the redesigned screens (pass 2)
+    readonly property bool scV: cV || wV || remV || shopV || setV      // the redesigned screens (pass 2)
     readonly property bool menu: rV || oV
 
     // ---------------------------------------------------------------- what's playing
@@ -220,6 +222,7 @@ Item {
     readonly property var due: (things.reminders || []).filter(function (r) { return !r.done && (r.today || r.dueNow) })
     // none due today: the rest still to do (soonest first, then those with no time)
     readonly property var openRem: (things.reminders || []).filter(function (r) { return !r.done })
+    readonly property var toGet: (things.shopping || []).filter(function (i) { return !i.done })
     readonly property var nextAlarm: things.nextAlarm || ({})
     readonly property var ev: room.events || []
     readonly property var rooms: room.rooms || []
@@ -243,6 +246,7 @@ Item {
         if (alarmText) f.push({ k: "alarm", label: "Alarm", val: alarmText, sub: nextAlarm.in ? "In " + nextAlarm.in : "" })
         if (due.length) f.push({ k: "rem", label: "Reminders", val: due.length + " today", sub: due[0].text + (dueTime(due[0]) ? " · " + dueTime(due[0]) : "") })
         else if (openRem.length) f.push({ k: "rem", label: "Reminders", val: openRem.length + " to do", sub: openRem[0].text + (openRem[0].when ? " · " + openRem[0].when : "") })
+        if (toGet.length) f.push({ k: "shop", label: "Shopping", val: toGet.length + " to get", sub: toGet.slice(0, 3).map(function (i) { return i.text }).join(" · ") + (toGet.length > 3 ? " …" : "") })
         if (rooms.length) f.push({ k: "lights", label: "Lights", val: lit.length ? lit.length + (lit.length === 1 ? " room on" : " rooms on") : "All off",
                                    sub: lit.map(function (r) { return Theme.shortName(r.name) + " " + r.level }).join(" · ") })
         return f
@@ -257,6 +261,7 @@ Item {
             else if (f.k === "alarm") g.push({ k: "alarm", text: "Alarm · " + f.val })
             else if (f.k === "rem") g.push({ k: "rem", text: due.length ? due.length + (due.length === 1 ? " reminder today" : " reminders today")
                                                                         : "Reminder · " + openRem[0].text + (openRem[0].when ? " · " + openRem[0].when : "") })
+            else if (f.k === "shop") g.push({ k: "shop", text: "Shopping · " + f.val })
         })
         return g
     }
@@ -856,6 +861,7 @@ Item {
         if (wV) weatherV_.catSpots(sc, out)
         if (rV) rview.catSpots(sc, out)
         if (remV) remV_.catSpots(sc, out)
+        if (shopV) shopV_.catSpots(sc, out)
         if (cV) clockV.catSpots(sc, out)
         if (setV) setV_.catSpots(sc, out)
         // the seek bar's line, while a song's showing: only for pushing the playhead along (use: "push")
@@ -931,7 +937,7 @@ Item {
             }
         }
     }
-    // top bar, left: Home · Clock · Weather · Reminders (the lights' scenes are the room's four presets, on the right)
+    // top bar, left: Home · Clock · Weather · Reminders · Shopping (the lights' scenes are the room's four presets, on the right)
     Mover {
         id: nav
         order: 13
@@ -946,6 +952,7 @@ Item {
             Btn { text: "Clock"; onTapped: sc.openClock() }
             Btn { text: "Weather"; onTapped: sc.openWeather() }
             Btn { text: "Reminders"; onTapped: sc.openReminders() }
+            Btn { text: "Shopping"; onTapped: sc.openShopping() }
         }
     }
     // top bar, right: the mic · settings (the lights' All off is with the lights now, as on the tablet)
@@ -994,7 +1001,7 @@ Item {
         order: 15
         x: 150; y: 34; width: 300; height: 44
         opacity: (sc.scV ? 1 : 0) * sc.hk
-        Mono { anchors.verticalCenter: parent.verticalCenter; color: Theme.w62; text: "/ " + (sc.cV ? "Clock" : sc.wV ? "Weather" : sc.remV ? "Reminders" : sc.setV ? "Settings" : "") }
+        Mono { anchors.verticalCenter: parent.verticalCenter; color: Theme.w62; text: "/ " + (sc.cV ? "Clock" : sc.wV ? "Weather" : sc.remV ? "Reminders" : sc.shopV ? "Shopping" : sc.setV ? "Settings" : "") }
     }
     Mover {
         id: scrTop
@@ -1306,6 +1313,7 @@ Item {
         ClockView { id: clockV; shown: sc.cV; now: sc.now }
         WeatherView { id: weatherV_; shown: sc.wV }
         RemindersView { id: remV_; shown: sc.remV }
+        ShoppingView { id: shopV_; shown: sc.shopV }
         SettingsView { id: setV_; shown: sc.setV }
     }
 

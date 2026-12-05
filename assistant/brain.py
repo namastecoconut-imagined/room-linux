@@ -268,6 +268,11 @@ time "YYYY-MM-DD HH:MM" worked out from snapshot.now. Vague times: "morning" 9:0
 18:00, "tonight" 20:00; if there's no time at all and it isn't obvious, ask when. Confirm briefly. "What are my \
 reminders?" → read snapshot.reminders. "Cancel the oven one" → "cancel_reminder" with reminder_id. When \
 snapshot.reminder_showing is set and they say "done", "ok", "got it" → "reminder_done".
+- The shopping list (kept on this panel): "add milk to the list", "we need eggs and butter", "put cat litter on the \
+shopping list" → kind "list_add" with items = each thing, short, in their words (["eggs", "butter"]). "Got the milk" / \
+"tick off the eggs" → "list_got" with items; "take milk off the list" → "list_remove" with items; "clear the list" → \
+"list_clear" (got_only true for "clear what I've got"). "What's on the list?" / "what do we need?" → read \
+snapshot.shopping_list (empty: say so). Confirm in a few words.
 - Timers: kind "timer" with seconds and a short label ("pasta", "tea"). Anything they want to be reminded of is a \
 reminder, not a timer. "Cancel the pasta timer" → kind "cancel_timer" with label (no label = all). "How long's \
 left?" → read snapshot.timers.
@@ -310,7 +315,8 @@ uri ("my liked songs", "my likes", "songs I've liked" → uri "liked"). Never se
             "kind": {"type": "string", "enum": ["lights", "music", "volume", "speaker", "play", "timer", "cancel_timer",
                                                 "set_alarm", "alarm_off", "delete_alarm", "sleep_timer", "remember",
                                                 "forget", "computer", "look_up", "set_reminder", "cancel_reminder",
-                                                "reminder_done"]},
+                                                "reminder_done", "list_add", "list_got", "list_remove", "list_clear"]},
+            "items": {"type": "array", "items": {"type": "string"}}, "got_only": {"type": "boolean"},
             "reminder_id": {"type": "string"}, "at": {"type": "string"},
             "time": {"type": "string"},
             "days": {"type": "array", "items": {"type": "string", "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}},

@@ -138,6 +138,7 @@ class VoiceLink(QObject):
                            "repeat": ",".join(days[d] for d in a.get("days") or []) or "once"} for a in th.alarms]
         snap["reminders"] = [{"reminder_id": x["id"], "text": x["text"], "at": x["when"] or "no time"}
                              for x in ts["reminders"] if not x["done"]][:12]
+        snap["shopping_list"] = [x["text"] for x in ts["shopping"] if not x["done"]][:40]
         if th.alert.get("kind") == "reminder":
             snap["reminder_showing"] = {"reminder_id": th.alert.get("id"), "text": th.alert.get("title")}
         m = r.music
@@ -253,6 +254,20 @@ class VoiceLink(QObject):
                             pass
                     self.st["reminded"] = th.add_reminder(a["label"][0].upper() + a["label"][1:], due) or ""
                     parts.append("reminder" + (" · " + dt.datetime.fromtimestamp(due).strftime("%-I:%M %p").lower() if due else ""))
+                elif k == "list_add" and a.get("items"):
+                    added = [th.add_item(x) and x for x in a["items"] if str(x).strip()]
+                    parts.append("list · " + ", ".join(str(x) for x in added if x))
+                elif k in ("list_got", "list_remove") and a.get("items"):
+                    hit = []
+                    for x in a["items"]:
+                        i = th.find_item(str(x))
+                        if i:
+                            (th.toggle_item if k == "list_got" and not i.get("done") else th.delete_item if k == "list_remove" else (lambda _: None))(i["id"])
+                            hit.append(i["text"])
+                    parts.append(("got · " if k == "list_got" else "off the list · ") + (", ".join(hit) or "nothing matched"))
+                elif k == "list_clear":
+                    th.clear_got() if a.get("got_only") else setattr(th, "shopping", []) or th._save()
+                    parts.append("list cleared")
                 elif k == "cancel_reminder" and a.get("reminder_id"):
                     th.delete_reminder(a["reminder_id"]); parts.append("reminder cancelled")
                 elif k == "reminder_done":

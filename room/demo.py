@@ -62,6 +62,9 @@ def fill_things(t):
                    {"id": "r3", "text": "Order cat food", "due": at(1, 10), "done": False},
                    {"id": "r4", "text": "Pay electricity bill", "due": at(4, 11), "done": False},
                    {"id": "r5", "text": "Renew car insurance", "due": 0, "done": True}]
+    t.shopping = [{"id": "s1", "text": "Milk", "done": False, "at": 1}, {"id": "s2", "text": "Eggs", "done": False, "at": 2},
+                  {"id": "s3", "text": "Cat litter", "done": False, "at": 3}, {"id": "s4", "text": "Coffee beans", "done": False, "at": 4},
+                  {"id": "s5", "text": "Dish soap", "done": False, "at": 5}, {"id": "s6", "text": "Bread", "done": True, "at": 6}]
     t._save = lambda: t.changed.emit()     # sample data isn't written to disk
     if os.environ.get("ROOM_DEMO_ALERT"):
         k = os.environ["ROOM_DEMO_ALERT"]

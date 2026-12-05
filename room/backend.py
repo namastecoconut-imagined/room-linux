@@ -612,6 +612,16 @@ class Room(QObject):
     @Slot(str, float)
     def addReminder(self, text, due): self._things.add_reminder(text, due)
 
+    # the shopping list (qml/ShoppingView.qml; the assistant adds to it too)
+    @Slot(str)
+    def addItem(self, text): self._things.add_item(text)
+    @Slot(str)
+    def toggleItem(self, iid): self._things.toggle_item(iid)
+    @Slot(str)
+    def deleteItem(self, iid): self._things.delete_item(iid)
+    @Slot()
+    def clearGot(self): self._things.clear_got()
+
     @Slot(str)
     def toggleReminder(self, rid): self._things.toggle_reminder(rid)
 

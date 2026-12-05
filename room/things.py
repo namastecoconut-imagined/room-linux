@@ -85,6 +85,7 @@ class Things(QObject):
         s = self.store.read()
         self.alarms: list[dict] = s.get("alarms", [])
         self.reminders: list[dict] = s.get("reminders", [])
+        self.shopping: list[dict] = s.get("shopping", [])      # the shopping list: {id, text, done, at}
         self.timers: list[dict] = []          # timers don't survive a restart
         self.alert: dict = {}
         self._ring_until = 0.0
@@ -96,7 +97,7 @@ class Things(QObject):
         self.timer = QTimer(self); self.timer.timeout.connect(self._tick); self.timer.start(1000)
 
     def _save(self):
-        self.store.write({"alarms": self.alarms, "reminders": self.reminders})
+        self.store.write({"alarms": self.alarms, "reminders": self.reminders, "shopping": self.shopping})
         self.changed.emit()
 
     # ---------------------------------------------------------------- what the screens read
@@ -144,6 +145,8 @@ class Things(QObject):
             "nextAlarm": {"h": a["h"], "m": a["m"], "in": nxt} if a else {},
             "timers": timers,
             "reminders": rem,
+            "shopping": [{"id": i["id"], "text": i["text"], "done": bool(i.get("done"))}
+                         for i in sorted(self.shopping, key=lambda i: (bool(i.get("done")), i.get("at") or 0))],
         }
 
     @staticmethod
@@ -237,6 +240,45 @@ class Things(QObject):
 
     def delete_reminder(self, rid):
         self.reminders = [r for r in self.reminders if r["id"] != rid]
+        self._save()
+
+    # ---------------------------------------------------------------- the shopping list
+    def add_item(self, text) -> str:
+        """One thing to get. The same thing again (any case) isn't added twice: it's unticked instead."""
+        text = " ".join((text or "").split())
+        if not text:
+            return ""
+        for i in self.shopping:
+            if i["text"].lower() == text.lower():
+                i["done"], i["at"] = False, time.time()
+                self._save()
+                return i["id"]
+        iid = uuid.uuid4().hex[:8]
+        self.shopping.append({"id": iid, "text": text[0].upper() + text[1:], "done": False, "at": time.time()})
+        self._save()
+        return iid
+
+    def find_item(self, text):
+        """The item that is, or contains, these words (any case) — or None."""
+        t = " ".join((text or "").split()).lower()
+        if not t:
+            return None
+        return next((i for i in self.shopping if i["text"].lower() == t), None) or \
+               next((i for i in self.shopping if t in i["text"].lower() or i["text"].lower() in t), None)
+
+    def toggle_item(self, iid):
+        for i in self.shopping:
+            if i["id"] == iid:
+                i["done"] = not i.get("done")
+                i["at"] = time.time()
+        self._save()
+
+    def delete_item(self, iid):
+        self.shopping = [i for i in self.shopping if i["id"] != iid]
+        self._save()
+
+    def clear_got(self):
+        self.shopping = [i for i in self.shopping if not i.get("done")]
         self._save()
 
     # ---------------------------------------------------------------- going off

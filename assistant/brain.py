@@ -280,8 +280,8 @@ next days / rain later / sunrise), "air" (air quality), "timer" (set or asked ab
 playing, or after changing music), "schedule" (calendar), "alarm" (set or asked about alarms), or "none".
 
 Home rules:
-- Room names get misheard most of all ("overalls back room", "every last bedroom" = Aviral's bedroom; "a pets bedroom", \
-"settled beds" = Arpit's bedroom): match any room-like words to snapshot.rooms by how they sound, and just do it.
+- Room names get misheard most of all ("living rum", "leaving room", "the lounge" = Living Room): match any room-like \
+words to snapshot.rooms by how they sound, and just do it.
 - Use light ids from the home snapshot only. "the lights" / "lights" with no room means the room the panel is in ("here").
 - A room name means every light in it.
 - Relative requests use current state: "brighter" ≈ +25 points, "dimmer" ≈ −25, "a bit" ≈ ±10, clamp 1–100. \

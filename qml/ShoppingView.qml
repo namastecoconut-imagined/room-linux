@@ -44,11 +44,13 @@ Item {
         Rectangle { id: card; anchors.fill: parent; radius: 24; color: Qt.rgba(1, 1, 1, 0.07); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.12) }
         Mono { x: 40; y: 42; color: Theme.w62; text: sv.toGet.length ? "Shopping · " + sv.toGet.length + " to get" + (sv.got.length ? " · " + sv.got.length + " got" : "") : sv.got.length ? "Shopping · all got" : "Shopping" }
         Serif {
+            id: empty
             x: 40; y: 92; width: 540; visible: sv.toGet.length === 0
-            text: sv.got.length ? "All got" : "Nothing to get"; font.pixelSize: 110
+            text: sv.got.length ? "All got" : "Nothing to get"; font.pixelSize: 96
+            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 40      // (never wider than the card)
         }
         Text {
-            x: 40; y: 92 + 110 + 26; width: 540; visible: sv.toGet.length === 0
+            x: 40; y: empty.y + empty.contentHeight + 26; width: 540; visible: sv.toGet.length === 0
             text: "Type something below, or say “add milk to the list”."; color: Theme.w62; wrapMode: Text.WordWrap
             font.pixelSize: 26; font.family: Theme.face; renderType: Text.QtRendering
         }

@@ -3,9 +3,11 @@ import QtQuick.Effects
 import QtQuick.Shapes
 
 // One room (the redesign's Room screen, room-motion.html fillRoom): its name and how it's lit up top, its level big
-// on the right (all to read — the touch screen doesn't answer between y 118 and 500); below, everything you touch:
-// brightness, warmth, colour, the room's scenes, and every lamp (tap to switch, drag to dim). The background takes
-// the room's own light (Field, from Scene).
+// on the right (all to read — the touch screen doesn't answer between y 118 and 500); below, everything you touch.
+// Left: what the controls act on (the whole room, or the lamps picked), brightness, warmth as a line from candle to
+// daylight, the colour dots, the room's presets. Right: every lamp, a row each — its name (tap to pick it; pick as
+// many as you like, "Pick all"/"None"), a bulb's line to drag, and a switch on every row, bulb or smart plug alike
+// (a plug is on or off, nothing else, and its row says so). The background takes the room's own light (Field).
 Item {
     id: rv
     width: 1368; height: 912
@@ -20,26 +22,35 @@ Item {
     onPickChanged: if (pick > 0) shownPick = pick
     onNameChanged: { pick = startScreen.indexOf("roommap-") === 0 ? Number(startScreen.slice(8))
                           : startScreen.indexOf("roompick-") === 0 ? Number(startScreen.slice(9)) : 0     // (checks: roommap-<n>, roompick-<n>)
-                     cal = startScreen === "roomcal" }
+                     cal = startScreen === "roomcal"
+                     sel = startScreen === "roomsel" ? [0, 1] : [] }                                       // (checks: roomsel — two lamps picked)
     // (checks: roommapdemo — picks lamp 1, then 5, then the whole room again)
     Timer {
         running: startScreen === "roommapdemo"; interval: 2200; repeat: true
         property int i: 0
         onTriggered: { rv.pick = [1, 5, 0][i % 3]; i++ }
     }
-    // the lamp picked: in the drawing, or (a room without one) from the lamp list — a bulb, not a plug (a plug has
-    // nothing to set but on and off, and its row does that)
-    readonly property var lamp: pick <= 0 ? null : mapped ? rmap.bulb(pick)
-                                : r && r.lamps && pick <= r.lamps.length && r.lamps[pick - 1].plug !== true ? r.lamps[pick - 1] : null
-    readonly property bool on: lamp ? rmap.lit(lamp) : r ? r.on > 0 : false
-    readonly property int level: lamp ? (rmap.lit(lamp) ? lamp.level : 0) : r && r.on > 0 ? r.level : 0
+    // the lamp picked in a drawing — a bulb, not a plug (a plug has nothing to set but on and off)
+    readonly property var lamp: pick <= 0 || !mapped ? null : rmap.bulb(pick)
+    // the lamps picked in the list (a room without a drawing): any number of them, by index
+    property var sel: []
+    readonly property var lampsAll: r && r.lamps ? r.lamps : []
+    readonly property var selLamps: { var o = []; for (var i = 0; i < sel.length; i++) if (sel[i] < lampsAll.length) o.push(lampsAll[sel[i]]); return o }
+    readonly property var selIds: selLamps.map(function (l) { return l.id })
+    readonly property bool selPlugsOnly: selLamps.length > 0 && selLamps.every(function (l) { return l.plug === true })
+    readonly property string selText: selLamps.length === 0 ? "Whole room" : selLamps.map(function (l) { return l.name }).join(", ")
+    function picked(i) { return sel.indexOf(i) >= 0 }
+    function flip(i) { var s = sel.slice(), k = s.indexOf(i); if (k >= 0) s.splice(k, 1); else s.push(i); sel = s }
+    readonly property bool on: lamp ? rmap.lit(lamp) : selLamps.length ? selLamps.some(function (l) { return l.on }) : r ? r.on > 0 : false
+    readonly property int level: lamp ? (rmap.lit(lamp) ? lamp.level : 0) : selLamps.length ? (selLamps[0].on ? selLamps[0].level : 0) : r && r.on > 0 ? r.level : 0
 
     readonly property var ks: [["Candle", 2200, "#ffab5e"], ["Warm", 2700, "#ffc98f"], ["Neutral", 4000, "#fff1dc"], ["Daylight", 6500, "#dbe8ff"]]
     readonly property var cs: ["#ff6b4a", "#ffa53a", "#ffd84a", "#ff5fa2", "#a46bff", "#4a8dff", "#3ad6a0"]
-    readonly property var src: lamp ? lamp : r                    // what the controls show: the lamp picked, or the room
+    readonly property var src: lamp ? lamp : selLamps.length ? selLamps[0] : r     // what the controls show: what's picked, or the room
     readonly property bool coloured: src && src.rgb && src.rgb.length === 3
+    readonly property int kelvin: src && src.kelvin ? src.kelvin : 2700
     readonly property var kn: {
-        var k = src && src.kelvin ? src.kelvin : 2700, best = ks[0]
+        var k = kelvin, best = ks[0]
         for (var i = 1; i < ks.length; i++) if (Math.abs(ks[i][1] - k) < Math.abs(best[1] - k)) best = ks[i]
         return best
     }
@@ -48,6 +59,23 @@ Item {
     function same(hex, rgb) {
         var c = Qt.color(hex)
         return rgb && Math.abs(c.r * 255 - rgb[0]) < 3 && Math.abs(c.g * 255 - rgb[1]) < 3 && Math.abs(c.b * 255 - rgb[2]) < 3
+    }
+    // what a control sets: the lamp picked in a drawing, the lamps picked in the list, or the whole room
+    function setLevel(v) {
+        if (rv.lamp) room.setLampLevel(rv.lamp.id, v)
+        else if (rv.selIds.length) room.setLampsLevel(rv.selIds, v)
+        else if (v <= 0) room.roomOff(rv.name); else room.setRoomLevel(rv.name, v)
+    }
+    function setKelvin(k) {
+        if (rv.lamp) room.setLampKelvin(rv.lamp.id, k)
+        else if (rv.selIds.length) room.setLampsKelvin(rv.selIds, k)
+        else room.setRoomKelvin(rv.name, k)
+    }
+    function setColour(hex) {
+        var c = Qt.color(hex), cr = Math.round(c.r * 255), cg = Math.round(c.g * 255), cb = Math.round(c.b * 255)
+        if (rv.lamp) room.setLampColour(rv.lamp.id, cr, cg, cb)
+        else if (rv.selIds.length) room.setLampsColour(rv.selIds, cr, cg, cb)
+        else room.setRoomColour(rv.name, cr, cg, cb)
     }
 
     // ---------------------------------------------------------------- to read: the name, how it's lit, the level
@@ -61,16 +89,17 @@ Item {
         }
     }
     RoomMap { id: rmap; r: rv.r; sel: rv.pick; onPicked: (n) => rv.pick = rv.pick === n ? 0 : n }
-    // the lamp picked: its name (to read: it's in the band the screen doesn't feel)
+    // what the controls act on (to read: it's in the band the screen doesn't feel) — a lamp picked in the drawing,
+    // the lamps picked in the list, or the whole room
     Row {
         x: 44; y: 452; spacing: 14
-        opacity: rv.lamp ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.fadeMs } }
-        Mono { anchors.baseline: ln.baseline; text: "Lamp " + rv.shownPick; color: Theme.w62 }
+        Mono {
+            anchors.baseline: pn.baseline; color: Theme.w62
+            text: rv.lamp ? "Lamp " + rv.shownPick : rv.sel.length ? rv.sel.length + " picked" : ""
+        }
         T {
-            id: ln; font.pixelSize: 34; color: "white"
-            text: rv.shownPick <= 0 ? "" : rmap.has ? rmap.map.lamps[rv.shownPick - 1].name
-                  : rv.r && rv.r.lamps && rv.shownPick <= rv.r.lamps.length ? rv.r.lamps[rv.shownPick - 1].name : ""
+            id: pn; font.pixelSize: 34; color: "white"; width: 560
+            text: rv.lamp ? (rv.shownPick > 0 && rmap.has ? rmap.map.lamps[rv.shownPick - 1].name : "") : rv.selText
         }
     }
     Row {
@@ -141,28 +170,44 @@ Item {
             onReleased: { send.stop(); rv.setLevel(Math.round(bar.local * 100)) }
         }
     }
-    function setLevel(v) {
-        if (rv.lamp) room.setLampLevel(rv.lamp.id, v)
-        else if (v <= 0) room.roomOff(rv.name); else room.setRoomLevel(rv.name, v)
-    }
 
-    // ---------------------------------------------------------------- warmth
-    Mono { x: 44; y: 612; text: "Warmth"; color: Theme.w62 }
-    Row {
-        x: 44; y: 638; spacing: 10
-        Repeater {
-            model: rv.ks
-            Press {
-                readonly property bool sel: !rv.coloured && rv.kn[1] === modelData[1]
-                width: lab.implicitWidth + 32; height: lab.implicitHeight + 24; pressScale: 0.95
-                onTapped: rv.lamp ? room.setLampKelvin(rv.lamp.id, modelData[1]) : room.setRoomKelvin(rv.name, modelData[1])
-                Rectangle {
-                    anchors.fill: parent; radius: 8
-                    color: parent.sel ? modelData[2] : "transparent"
-                    border.width: parent.sel ? 0 : 1; border.color: Qt.rgba(1, 1, 1, 0.18)
-                }
-                Mono { id: lab; anchors.centerIn: parent; text: modelData[0]; color: parent.sel ? "#1a0f08" : Qt.rgba(1, 1, 1, 0.7) }
+    // ---------------------------------------------------------------- warmth: a line from candle (2200 K) to daylight
+    // (6500 K); the point is where the light is. Dim while a colour is on (a colour isn't a warmth).
+    Mono {
+        x: 44; y: 612; color: Theme.w62
+        text: "Warmth" + (rv.selPlugsOnly ? " · a plug is on or off only" : rv.coloured ? " · off while a colour is on" : " · " + rv.kn[0] + " · " + rv.kelvin + "K")
+    }
+    Item {
+        id: wbar
+        x: 44; y: 640; width: 600; height: 44
+        opacity: rv.selPlugsOnly ? 0.3 : 1
+        property real local: 0
+        readonly property real f: wma.pressed ? local : (rv.kelvin - 2200) / 4300
+        Rectangle {
+            y: 20; width: parent.width; height: 4; radius: 2; opacity: rv.coloured ? 0.3 : 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "#ffab5e" }
+                GradientStop { position: 0.12; color: "#ffc98f" }
+                GradientStop { position: 0.42; color: "#fff1dc" }
+                GradientStop { position: 1; color: "#dbe8ff" }
             }
+        }
+        Rectangle {
+            visible: !rv.coloured
+            x: parent.width * wbar.f - 11; y: 11; width: 22; height: 22; radius: 11; color: "white"; border.width: 3; border.color: "#1a0f08"
+            Behavior on x { enabled: !wma.pressed; NumberAnimation { duration: 250 } }
+        }
+        Mono { y: 34; size: 10; color: Theme.w42; text: "Candle" }
+        Mono { y: 34; size: 10; color: Theme.w42; text: "Daylight"; anchors.right: parent.right }
+        MouseArea {
+            id: wma
+            anchors.fill: parent; preventStealing: true
+            enabled: !rv.selPlugsOnly
+            function at(x) { return Math.max(0, Math.min(1, x / width)) }
+            onPressed: (e) => { wbar.local = at(e.x) }
+            onPositionChanged: (e) => { wbar.local = at(e.x) }
+            onReleased: rv.setKelvin(Math.round((2200 + wbar.local * 4300) / 100) * 100)
         }
     }
 
@@ -173,19 +218,18 @@ Item {
         x: 644 - width; y: 696; width: cl.implicitWidth; height: cl.implicitHeight + 6; pressScale: 0.94
         reachTop: 14; reachBottom: 6; reachLeft: 30; reachRight: 30
         onTapped: rv.cal = true
-        Mono { id: cl; text: "Calibrate ›"; color: Theme.w62 }
+        Mono { id: cl; text: "Match by eye ›"; color: Theme.w62 }
     }
     Row {
         x: 44; y: 728; spacing: 14
+        opacity: rv.selPlugsOnly ? 0.3 : 1
         Repeater {
             model: rv.cs
             Press {
                 width: 44; height: 44; pressScale: 0.94
+                enabled: !rv.selPlugsOnly
                 readonly property bool sel: rv.coloured && rv.same(modelData, rv.src.rgb)
-                onTapped: {
-                    var c = Qt.color(modelData), cr = Math.round(c.r * 255), cg = Math.round(c.g * 255), cb = Math.round(c.b * 255)
-                    if (rv.lamp) room.setLampColour(rv.lamp.id, cr, cg, cb); else room.setRoomColour(rv.name, cr, cg, cb)
-                }
+                onTapped: rv.setColour(modelData)
                 Rectangle { anchors.centerIn: parent; visible: parent.sel; width: 54; height: 54; radius: 27; color: "white" }
                 Rectangle { anchors.centerIn: parent; visible: parent.sel; width: 50; height: 50; radius: 25; color: "black" }
                 Rectangle { anchors.fill: parent; radius: 22; color: modelData }
@@ -193,7 +237,7 @@ Item {
         }
     }
 
-    // ---------------------------------------------------------------- the room's presets (from the tablet): each sets
+    // ---------------------------------------------------------------- the room's presets (scenes.json): each sets
     // every lamp its own way — tap to use; hold to keep the room as it is now in its place
     Item {
         x: 44; y: 796; width: 600; height: 20
@@ -220,7 +264,7 @@ Item {
         }
     }
 
-    // a lamp picked: back to the whole room, or that lamp on or off
+    // a lamp picked in a drawing: back to the whole room, or that lamp on or off
     Row {
         x: 44; y: 824; spacing: 30
         visible: rv.lamp !== null
@@ -240,9 +284,21 @@ Item {
         visible: !rv.mapped
         x: 744; y: 524; width: 580; height: 20
         Mono { text: "Lamps"; color: Theme.w62 }
-        Mono { anchors.right: parent.right; text: rv.r && rv.r.note ? rv.r.note : "Tap a lamp to pick it · drag to dim"; color: Theme.w62 }
+        Row {
+            anchors.right: parent.right; spacing: 22
+            Repeater {
+                model: ["Pick all", "None"]
+                Press {
+                    width: al.implicitWidth; height: al.implicitHeight + 5; reachTop: 12; reachBottom: 12
+                    opacity: index === 1 && rv.sel.length === 0 ? 0.4 : 1
+                    onTapped: { var s = []; if (index === 0) for (var i = 0; i < rv.lampsAll.length; i++) s.push(i); rv.sel = s }
+                    Mono { id: al; text: modelData; color: Theme.w62 }
+                    Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.3) }
+                }
+            }
+        }
     }
-    // where the cats can be: the big percentage's tops, the brightness line (clear of its label), each lamp's line
+    // where the cats can be: the big percentage's tops, the brightness line (clear of its label), each bulb's line
     // (lying down only: the rows are close), and the bottom edge under the lamps
     function catSpots(sc, out) {
         if (rv.mapped) {                             // a drawing: the brightness line, and the bottom edge
@@ -256,7 +312,7 @@ Item {
         out.push({ id: "bright", x0: a.x, x1: b.x, y: a.y })
         for (var i = 0; i < lampRep.count; i++) {
             var it = lampRep.itemAt(i); if (!it || rv.r.lamps[i].plug === true) continue      // (a plug's row has no line)
-            var p = it.mapToItem(sc, 220 + 40, (it.height - 44) / 2 + 21), q = it.mapToItem(sc, it.width - 64 - 20, 0)
+            var p = it.mapToItem(sc, 270 + 30, it.height / 2 - 1), q = it.mapToItem(sc, 270 + 240 - 20, 0)
             out.push({ id: "lamp" + i, x0: p.x, x1: q.x, y: p.y, low: true })
         }
         out.push({ id: "floor", x0: 790, x1: 1270, floor: true })
@@ -266,37 +322,33 @@ Item {
         model: rv.r && !rv.mapped ? rv.r.lamps : []
         Item {
             id: lamp
-            readonly property real gap: Math.min(62, (888 - 560) / Math.max(1, rv.r.lamps.length))
-            x: 744; y: 560 + index * gap; width: 580; height: 52
+            readonly property real gap: Math.min(76, (888 - 560) / Math.max(1, rv.r.lamps.length))
+            x: 744; y: 560 + index * gap; width: 580; height: Math.min(60, gap - 4)
             readonly property int lv: modelData.on ? modelData.level : 0
-            readonly property bool picked: rv.lamp !== null && rv.pick === index + 1
-            // picked: it alone at full; the rest step back. Otherwise lit ones full, off ones dim.
-            opacity: rv.lamp !== null ? (picked ? 1 : 0.35) : lv > 0 ? 1 : 0.5
-            Behavior on opacity { NumberAnimation { duration: 400 } }
-            Rectangle {                                  // the picked one's mark
-                x: -22; anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4
-                color: "white"; opacity: lamp.picked ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: Theme.fadeMs } }
-            }
+            readonly property bool pk: rv.picked(index)
+            // picked ones full; while any is picked the rest step back. Otherwise lit ones full, off ones dim.
+            opacity: rv.sel.length ? (pk ? 1 : 0.45) : modelData.on ? 1 : 0.6
+            Behavior on opacity { NumberAnimation { duration: 300 } }
+            // its name: tap to pick it (and as many more as you like)
             Press {
-                width: 200; height: parent.height; pressScale: 0.97
-                reachLeft: 30
-                enabled: modelData.reachable !== false
-                onTapped: modelData.plug === true ? room.toggleLamp(modelData.id) : rv.pick = (rv.pick === index + 1 ? 0 : index + 1)
-                T { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 8; text: modelData.name; font.pixelSize: 22; color: "white" }
+                width: 250; height: parent.height; pressScale: 0.97; reachLeft: 30
+                onTapped: rv.flip(index)
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter; width: 22; height: 22; radius: 11
+                    color: lamp.pk ? "white" : "transparent"; border.width: 1.5; border.color: Qt.rgba(1, 1, 1, lamp.pk ? 1 : 0.4)
+                    Icon { visible: lamp.pk; anchors.centerIn: parent; name: "check"; size: 14; color: "black" }
+                }
+                T { x: 38; y: 8; width: parent.width - 42; text: modelData.name; font.pixelSize: 22; color: "white" }
+                Mono {
+                    x: 38; y: 38; size: 11; color: Theme.w42
+                    text: modelData.reachable === false ? "Not reachable" : modelData.plug === true ? "Smart plug · on or off" : (lamp.lv > 0 ? "Bulb · " + lamp.lv + "%" : "Bulb · off")
+                }
             }
-            // a lamp on a smart plug: on or off, so no line to drag — the whole row switches it
-            Press {
-                visible: modelData.plug === true
-                x: 220; width: parent.width - 220; height: parent.height; pressScale: 0.99
-                enabled: modelData.reachable !== false
-                onTapped: room.toggleLamp(modelData.id)
-                Mono { anchors.verticalCenter: parent.verticalCenter; text: "Plug"; color: Theme.w62 }
-            }
+            // a bulb: its line to drag
             Item {
                 id: ln
                 visible: modelData.plug !== true
-                x: 220; width: parent.width - 220 - 64; height: 44; anchors.verticalCenter: parent.verticalCenter
+                x: 270; width: 240; height: 44; anchors.verticalCenter: parent.verticalCenter
                 property real local: 0
                 readonly property real f: lma.pressed ? local : lamp.lv / 100
                 Rectangle { y: 21; width: parent.width; height: 2; color: Qt.rgba(1, 1, 1, 0.18) }
@@ -316,12 +368,14 @@ Item {
                     onReleased: { lsend.stop(); room.setLampLevel(modelData.id, Math.round(ln.local * 100)) }
                 }
             }
-            Mono {
-                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 44
-                horizontalAlignment: Text.AlignRight
-                text: modelData.reachable === false ? "—" : modelData.plug === true ? (modelData.on ? "On" : "Off") : lamp.lv > 0 ? lamp.lv : "Off"
+            // its switch: every row has one, a plug's is all it has
+            Toggle {
+                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                on: modelData.on === true && modelData.reachable !== false; enabled: modelData.reachable !== false
+                opacity: modelData.reachable === false ? 0.3 : 1
+                onTapped: room.toggleLamp(modelData.id)
             }
         }
     }
-    Calibrate { id: calv; z: 50; r: rv.r; hexes: rv.cs; open: rv.cal; onDone: rv.cal = false; first: rv.lamp ? rv.lamp.id : "" }
+    Calibrate { id: calv; z: 50; r: rv.r; hexes: rv.cs; open: rv.cal; onDone: rv.cal = false; first: rv.lamp ? rv.lamp.id : rv.selLamps.length ? rv.selLamps[0].id : "" }
 }

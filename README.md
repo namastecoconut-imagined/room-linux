@@ -110,13 +110,21 @@ at start and never writes it; without it, or for a room not in it, the built-in 
 
 - **House scenes** — Home → Scenes: one card each, for every room at once. Each names the rooms it touches (a room's
   own name, `here` for the room the panel is in, `*` for the rest; a room left out is left alone).
-- **A room's presets** — the four buttons at the bottom of the Room screen: every lamp its own way, by the lamp's name
+- **A room's presets** — the four buttons at the bottom of the Room screen (and of Home's panel): every lamp its own way, by the lamp's name
   in config.json (`*` for any lamp not named; a lamp left out is off). Hold a preset on the screen to keep the room as
   it is now in its place (`~/.local/state/room/presets.json`) — that wins over the file until the file's name changes.
 
 A lamp or room is set with `on` (false = off), `level` 1–100, and `kelvin` 2200–6500 (2200 candle, 2700 warm, 4000
 neutral, 6500 daylight) or `rgb`. A lamp on an Alexa plug only follows on and off. The assistant's "make it cosy" and
 the like set the lights by mood (see `assistant/brain.py`), not through these scenes.
+
+### The Room screen
+
+Every lamp is a row on the right: its name, what it is (a bulb and its level, or a smart plug — on or off, nothing
+else), a bulb's line to drag, and a switch on every row. Tap names to pick lamps — one, several, "Pick all" — and the
+controls on the left act on those; with none picked, on the whole room. Brightness is a line; warmth is a line from
+candle to daylight (dim while a colour is on); the colour dots are the seven the bulbs are tuned for ("Match by eye"
+tunes a lamp whose colour looks off). Presets at the bottom are the room's four from scenes.json.
 
 ## Burn-in care
 

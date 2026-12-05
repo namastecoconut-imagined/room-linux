@@ -12,7 +12,11 @@ Quick app (PySide6) with its own voice assistant. This covers 8–10 November 20
   standalone `pixel` package (github.com/namastecoconut-imagined/pixel) extracted from here, drawing for drawing.
 - Home's row of buttons loses Pixel; Bluetooth settings list an `IDM-…` display like any other device.
 - Scenes are written down in `~/.config/room/scenes.json` (house scenes by room, a room's presets by lamp); `scenes.example.json`.
-- One room in the house: Home's right column is that room's own panel — level to read, then brightness, every lamp to switch, its presets — instead of a one-line list.
+- One room in the house: Home's right column is that room's own panel — level to read, then brightness and its four
+  presets as rows — instead of a one-line list. The lamps themselves are on the Room screen ("Open ›").
+- The Room screen's lights, redone: every lamp's row has a switch (a smart plug says "on or off", a bulb its level and
+  a line to drag); tap names to pick any number of lamps and the controls act on them ("Pick all" / "None"); warmth is
+  a line from candle to daylight instead of four chips; "Calibrate" is "Match by eye". `backend.setLampsLevel/Kelvin/Colour`.
 
 ## v1.1 — 10 Nov 2026, late evening: stable and cool
 - **Sound kept dropping, and the Bluetooth speaker kept disconnecting.**

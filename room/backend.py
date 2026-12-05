@@ -651,6 +651,22 @@ class Room(QObject):
         else:
             self.lights.set_lamps([mac], on=True, level=level)
 
+    # the lamps picked in the Room screen's list (any number): the controls act on them all
+    @Slot("QVariantList", int)
+    def setLampsLevel(self, macs, level):
+        if level <= 0:
+            self.lights.set_lamps(list(macs), on=False)
+        else:
+            self.lights.set_lamps(list(macs), on=True, level=level)
+
+    @Slot("QVariantList", int)
+    def setLampsKelvin(self, macs, k):
+        self.lights.set_lamps(list(macs), on=True, kelvin=k)
+
+    @Slot("QVariantList", int, int, int)
+    def setLampsColour(self, macs, r, g, b):
+        self.lights.set_lamps(list(macs), on=True, rgb=[r, g, b])
+
     @Slot(str, int)
     def setLampKelvin(self, mac, k):
         """One lamp's warmth (the Room screen's drawing: a lamp picked in it)."""

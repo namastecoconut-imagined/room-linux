@@ -1050,8 +1050,8 @@ Item {
     }
     // ---------------------------------------------------------------- one room in the house: Home's right column is
     // that room's own panel instead of a list of rooms — its level to read up top (the touch screen doesn't answer
-    // between y 118 and 500), then, to touch: the brightness line, every lamp (tap to switch), and its presets — the
-    // Room screen's essentials without opening it
+    // between y 118 and 500), then, to touch: the brightness line and its four presets, a row each. Each lamp is on
+    // the Room screen ("Open ›"): the panel stays quiet
     readonly property bool oneRoom: sc.rooms.length === 1
     readonly property var theRoom: oneRoom ? sc.rooms[0] : null
     Mover {
@@ -1070,7 +1070,7 @@ Item {
         id: one
         order: 22
         wake: 4
-        x: 1150; y: 576; width: 180; height: 310
+        x: 1150; y: 576; width: 180; height: 290
         opacity: (sc.hV && sc.oneRoom ? 1 : 0) * sc.hk
         readonly property var r: sc.theRoom
         readonly property bool reach: r && r.reachable !== 0 && r.reachable !== false
@@ -1117,31 +1117,16 @@ Item {
             }
         }
         function apply(v) { if (v <= 0) room.roomOff(one.r.name); else room.setRoomLevel(one.r.name, v) }
-        // every lamp, a row each: the whole row switches it (a plug or a bulb alike)
-        Repeater {
-            model: one.r && one.r.lamps ? one.r.lamps : []
-            Tap {
-                readonly property real gap: Math.min(40, 164 / Math.max(1, one.r.lamps.length))
-                readonly property bool on: modelData.on === true && modelData.reachable !== false
-                x: 0; y: 70 + index * gap; width: 180; height: gap; pressScale: 0.97
-                reachLeft: 10; reachRight: 10
-                enabled: modelData.reachable !== false
-                onTapped: room.toggleLamp(modelData.id)
-                opacity: on ? 1 : 0.5
-                Behavior on opacity { NumberAnimation { duration: 400 } }
-                Mono { anchors.verticalCenter: parent.verticalCenter; width: 124; size: 13; text: modelData.name }
-                Mono { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; size: 13; color: Theme.w62
-                       text: modelData.reachable === false ? "—" : modelData.plug === true ? (modelData.on ? "On" : "Off") : (parent.on && modelData.level > 0 ? modelData.level : "Off") }
-            }
-        }
-        // the room's presets (scenes.json): two by two
+        // the room's presets (scenes.json): a row each, as the Room screen draws them
         Repeater {
             model: one.r && one.r.presets ? one.r.presets : []
             Press {
-                x: (index % 2) * 92; y: 250 + Math.floor(index / 2) * 40; width: 88; height: 34; pressScale: 0.95
+                x: 0; y: 80 + index * 52; width: 180; height: 44; pressScale: 0.95
                 onTapped: room.roomPreset(one.r.name, modelData.name)
                 Rectangle { anchors.fill: parent; radius: 10; color: Qt.rgba(1, 1, 1, 0.11); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.08) }
-                Mono { anchors.centerIn: parent; size: 12; text: modelData.name; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter }
+                Icon { x: 14; anchors.verticalCenter: parent.verticalCenter; size: 18; color: Qt.rgba(1, 1, 1, 0.9)
+                       name: modelData.name === "Read" ? "read" : modelData.name === "Movie" ? "movie" : modelData.name === "Wake up" ? "wake" : "moon" }
+                T { x: 42; anchors.verticalCenter: parent.verticalCenter; text: modelData.name; font.pixelSize: 19; color: "white" }
             }
         }
     }

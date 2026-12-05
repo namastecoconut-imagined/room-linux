@@ -11,6 +11,8 @@ Quick app (PySide6) with its own voice assistant. This covers 8–10 November 20
   font) and Room's Bluetooth link to the display are taken out: the display is driven from another device now, by the
   standalone `pixel` package (github.com/namastecoconut-imagined/pixel) extracted from here, drawing for drawing.
 - Home's row of buttons loses Pixel; Bluetooth settings list an `IDM-…` display like any other device.
+- Scenes are written down in `~/.config/room/scenes.json` (house scenes by room, a room's presets by lamp); `scenes.example.json`.
+- One room in the house: Home's right column is that room's own panel — level to read, then brightness, every lamp to switch, its presets — instead of a one-line list.
 
 ## v1.1 — 10 Nov 2026, late evening: stable and cool
 - **Sound kept dropping, and the Bluetooth speaker kept disconnecting.**

@@ -230,6 +230,8 @@ class Room(QObject):
     @Property("QVariantList", notify=roomsChanged)
     def rooms(self):
         if self.demo:
+            if os.environ.get("ROOM_SCREEN") == "homeone":            # (checks) one room: Home's right column is its panel
+                return demo.ROOMS[:1]
             return [dict(r, on=0, level=0) for r in demo.ROOMS] if os.environ.get("ROOM_DEMO_EMPTY") == "1" else demo.ROOMS
         return self.lights.snapshot()
 

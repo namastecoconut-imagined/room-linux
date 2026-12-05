@@ -1040,14 +1040,113 @@ Item {
         id: lightsCap
         order: 21
         wake: 3
-        x: 1150; y: 540
+        x: 1150; y: 528
         opacity: sc.hV ? 1 : 0
-        width: 180; height: 20
-        Mono { color: Theme.w62; text: "Lights" }
+        width: 180; height: 44
+        Mono { visible: !sc.oneRoom; anchors.verticalCenter: parent.verticalCenter; color: Theme.w62; text: "Lights" }
+        // one room: its name opens the Room screen (a 44 px button, not the 26 px line of the list below)
+        Btn { visible: sc.oneRoom; x: -8; anchors.verticalCenter: parent.verticalCenter; ink: "white"; text: "Open ›"; onTapped: if (sc.theRoom) sc.openRoom(sc.theRoom.name) }
         Btn { anchors.right: parent.right; anchors.rightMargin: -8; anchors.verticalCenter: parent.verticalCenter; text: "All off"; onTapped: room.allOff() }
     }
+    // ---------------------------------------------------------------- one room in the house: Home's right column is
+    // that room's own panel instead of a list of rooms — its level to read up top (the touch screen doesn't answer
+    // between y 118 and 500), then, to touch: the brightness line, every lamp (tap to switch), and its presets — the
+    // Room screen's essentials without opening it
+    readonly property bool oneRoom: sc.rooms.length === 1
+    readonly property var theRoom: oneRoom ? sc.rooms[0] : null
+    Mover {
+        id: roomRead
+        order: 21
+        wake: 3
+        x: 1150; y: 330; width: 180; height: 170
+        opacity: (sc.hV && sc.oneRoom ? 1 : 0) * sc.hk
+        readonly property int lv: sc.theRoom && sc.theRoom.on > 0 ? sc.theRoom.level : 0
+        Mono { width: 180; color: Theme.w62; text: sc.theRoom ? Theme.shortName(sc.theRoom.name) : "" }
+        Serif { y: 30; font.pixelSize: 96; text: roomRead.lv > 0 ? roomRead.lv : "Off"; opacity: roomRead.lv > 0 ? 1 : 0.5 }
+        Mono { y: 138; width: 180; color: Theme.w62; text: !sc.theRoom ? "" : roomRead.lv > 0 ? sc.theRoom.on + " of " + sc.theRoom.total + " on" : sc.theRoom.total + " lamps" }
+        Mono { y: 162; width: 180; color: Theme.w62; text: sc.theRoom ? sc.theRoom.sub : "" }
+    }
+    Mover {
+        id: one
+        order: 22
+        wake: 4
+        x: 1150; y: 576; width: 180; height: 310
+        opacity: (sc.hV && sc.oneRoom ? 1 : 0) * sc.hk
+        readonly property var r: sc.theRoom
+        readonly property bool reach: r && r.reachable !== 0 && r.reachable !== false
+        readonly property int lv: r && r.on > 0 ? r.level : 0
+        property real local: 0
+        readonly property real f: oneDrag.pressed ? local : lv / 100
+        property real shownLv: oneDrag.pressed ? Math.round(local * 100) : lv
+        Behavior on shownLv { enabled: !oneDrag.pressed; NumberAnimation { duration: 700; easing.type: Easing.OutQuart } }
+        // the brightness line: drag anywhere across its 52 px; the number on the right switches the room
+        Item {
+            width: parent.width; height: 52
+            Mono { anchors.verticalCenter: parent.verticalCenter; color: Theme.w62; text: "Brightness" }
+            Tap {
+                anchors.right: parent.right; width: 56; height: 52; reachRight: 12
+                enabled: one.reach
+                onTapped: room.toggleRoom(one.r.name)
+                Mono { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: !one.reach ? "—" : Math.round(one.shownLv) > 0 ? Math.round(one.shownLv) : "Off" }
+            }
+            Item {
+                y: 44; width: parent.width; height: 2
+                Rectangle { anchors.fill: parent; color: Qt.rgba(1, 1, 1, 0.2) }
+                Rectangle {
+                    width: parent.width * one.f; height: 2; color: "white"
+                    Behavior on width { enabled: !oneDrag.pressed; NumberAnimation { duration: 900; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.ease } }
+                }
+                Glow {
+                    x: parent.width * one.f - 15; y: -6; width: 30; height: 14
+                    color: Qt.rgba(1, 220 / 255, 180 / 255, 1); strength: 0.95
+                    opacity: one.f > 0 ? 1 : 0
+                    Behavior on x { enabled: !oneDrag.pressed; NumberAnimation { duration: 900; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.ease } }
+                    Behavior on opacity { NumberAnimation { duration: 600 } }
+                }
+            }
+            Timer { id: oneSend; interval: 120; onTriggered: one.apply(Math.round(one.local * 100)) }
+            MouseArea {
+                id: oneDrag
+                x: 0; y: 30; width: parent.width - 60; height: 40
+                enabled: one.reach && sc.hV
+                preventStealing: true
+                function at(x) { return Math.max(0, Math.min(1, x / width)) }
+                onPressed: (e) => { one.local = at(e.x) }
+                onPositionChanged: (e) => { one.local = at(e.x); if (!oneSend.running) oneSend.start() }
+                onReleased: { oneSend.stop(); one.apply(Math.round(one.local * 100)) }
+            }
+        }
+        function apply(v) { if (v <= 0) room.roomOff(one.r.name); else room.setRoomLevel(one.r.name, v) }
+        // every lamp, a row each: the whole row switches it (a plug or a bulb alike)
+        Repeater {
+            model: one.r && one.r.lamps ? one.r.lamps : []
+            Tap {
+                readonly property real gap: Math.min(40, 164 / Math.max(1, one.r.lamps.length))
+                readonly property bool on: modelData.on === true && modelData.reachable !== false
+                x: 0; y: 70 + index * gap; width: 180; height: gap; pressScale: 0.97
+                reachLeft: 10; reachRight: 10
+                enabled: modelData.reachable !== false
+                onTapped: room.toggleLamp(modelData.id)
+                opacity: on ? 1 : 0.5
+                Behavior on opacity { NumberAnimation { duration: 400 } }
+                Mono { anchors.verticalCenter: parent.verticalCenter; width: 124; size: 13; text: modelData.name }
+                Mono { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; size: 13; color: Theme.w62
+                       text: modelData.reachable === false ? "—" : modelData.plug === true ? (modelData.on ? "On" : "Off") : (parent.on && modelData.level > 0 ? modelData.level : "Off") }
+            }
+        }
+        // the room's presets (scenes.json): two by two
+        Repeater {
+            model: one.r && one.r.presets ? one.r.presets : []
+            Press {
+                x: (index % 2) * 92; y: 250 + Math.floor(index / 2) * 40; width: 88; height: 34; pressScale: 0.95
+                onTapped: room.roomPreset(one.r.name, modelData.name)
+                Rectangle { anchors.fill: parent; radius: 10; color: Qt.rgba(1, 1, 1, 0.11); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.08) }
+                Mono { anchors.centerIn: parent; size: 12; text: modelData.name; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter }
+            }
+        }
+    }
     Repeater {
-        model: sc.rooms
+        model: sc.oneRoom ? [] : sc.rooms
         Mover {
             id: rw
             order: 22 + index

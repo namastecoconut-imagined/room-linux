@@ -126,6 +126,11 @@ controls on the left act on those; with none picked, on the whole room. Brightne
 candle to daylight (dim while a colour is on); the colour dots are the seven the bulbs are tuned for ("Match by eye"
 tunes a lamp whose colour looks off). Presets at the bottom are the room's four from scenes.json.
 
+A bulb that can't do colour temperature (the tripod lamp: a kelvin only dims it, 2200 K goes dark) gets its warm
+whites as a colour instead: a `"Warm": [hue, strength]` entry for that lamp in `~/.local/state/room/colours.json`,
+set by eye (hue 10, strength 0.7 there). Candle and warm go as that colour, neutral and daylight as kelvin; the screen
+still reads the lamp as warm.
+
 ## Burn-in care
 
 The Surface's LCD is old, so: everything drifts very slowly round a small loop (±6 px in use, ±28 px on standby), and

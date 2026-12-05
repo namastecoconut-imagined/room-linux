@@ -147,6 +147,7 @@ class Lights(QObject):
         # each lamp's own colours (the calibrator on the Room screen): lamp id → {swatch name: [hue, strength]} —
         # what that lamp is sent for that dot, set by eye. A lamp without one gets the standard (cal_get).
         self._cal = State("colours").read()
+        self._warm_k = {}                              # lamp id → the warmth last asked of a lamp that gets it as a colour
 
     def start(self):
         self.wiz.start()
@@ -190,6 +191,33 @@ class Lights(QObject):
             State("colours").write(self._cal)
             self.changed.emit()
 
+    # ---------------------------------------------------------------- warmth as a colour
+    # A bulb that can't do colour temperature (the living room's tripod lamp: a kelvin only dims it, and 2200 K goes
+    # dark) has a "Warm" entry in colours.json — {"Warm": [hue, strength]}, the colour it's sent for a warm white, set
+    # by eye (hue 10, strength 0.7 on that lamp: anything yellower comes out green, its green LED being the bright
+    # one). Candle and warm go as that colour; neutral and daylight as kelvin. The screen reads it as warm, not colour.
+    WARM_UP_TO = 3300
+
+    def _warm_tuning(self, id_):
+        w = (self._cal.get(id_) or {}).get("Warm")
+        return (float(w[0]), float(w[1])) if w else None
+
+    def _key(self, b):
+        return next((k for k, v in self.alexa.bulbs.items() if v is b), None) if hasattr(b, "kind") else norm_mac(b.mac)
+
+    def _warm_of(self, b):
+        """The warmth this bulb stands at while it shows its warm-white colour; None when it isn't."""
+        if not getattr(b, "rgb", None) or not hasattr(b, "kind"):
+            return None
+        k = self._key(b)
+        w = self._warm_tuning(k)
+        if w and sum(abs(x - y) for x, y in zip(hs_rgb(*w), b.rgb)) <= 6:
+            return self._warm_k.get(k, 2700)
+        return None
+
+    def _temp(self, b):
+        return (b.temp or self._warm_of(b)) if b else None
+
     # ---------------------------------------------------------------- a lamp, whichever kind
     @staticmethod
     def _id(d: dict) -> str:
@@ -212,7 +240,7 @@ class Lights(QObject):
 
     def _shown(self, b):
         """Its colour as the screen shows it (a WiZ bulb's is the tuned one it was sent)."""
-        if not b.rgb:
+        if not b.rgb or self._warm_of(b):
             return None
         if hasattr(b, "kind"):
             return list(b.rgb)
@@ -233,7 +261,12 @@ class Lights(QObject):
                     return False
                 self.alexa.set(id_, on=on)
             else:
-                self.alexa.set(id_, on=on, dimming=level, kelvin=kelvin, rgb=rgb, hs=tuple(mine) if mine else None)
+                w = self._warm_tuning(id_)
+                if kelvin is not None and w and kelvin < self.WARM_UP_TO:        # a warm white: its tuned colour
+                    self._warm_k[id_] = int(kelvin)
+                    self.alexa.set(id_, on=on, dimming=level, rgb=hs_rgb(*w), hs=w)
+                else:
+                    self.alexa.set(id_, on=on, dimming=level, kelvin=kelvin, rgb=rgb, hs=tuple(mine) if mine else None)
         else:
             self.wiz.set(b.mac, on=on, dimming=level, kelvin=kelvin, rgb=hs_rgb(*mine) if mine else bulb_of(rgb))
         return True
@@ -355,9 +388,9 @@ class Lights(QObject):
             on = [b for b in reach if b.on]
             dim = [b for b in on if not self._plug(b)]            # (a plug has no level: the room's is its bulbs')
             bri = round(sum(b.dimming for b in dim) / len(dim)) if dim else 100 if on else 0
-            ks = [b.temp for b in dim if b.temp]
+            ks = [self._temp(b) for b in dim if self._temp(b)]
             k = round(sum(ks) / len(ks)) if ks else None
-            rgb = next((self._shown(b) for b in dim if b.rgb), None)
+            rgb = next((c for c in (self._shown(b) for b in dim if b.rgb) if c), None)
             mine = any(d.get("type") == "alexa" for d in r.get("devices", []))
             if not reach:
                 sub = (self.alexa.problem if mine else "") or "Not found"
@@ -390,8 +423,8 @@ class Lights(QObject):
                         "reachable": bool(b and b.reachable), "on": on, "plug": plug,
                         "level": 100 if plug and on else b.dimming if b and not plug else 0,
                         # its own light (the Room screen's drawing lights each lamp in it)
-                        "kelvin": (b.temp if b and b.temp else 2700), "rgb": c or [],
-                        "glow": glow_of(b.temp if b else None, c)})
+                        "kelvin": (self._temp(b) or 2700), "rgb": c or [],
+                        "glow": glow_of(self._temp(b), c)})
         return out
 
     def lamps_now(self) -> list[dict]:
@@ -406,8 +439,9 @@ class Lights(QObject):
                     o["kind"] = "plug (on or off only)"
                 elif b and b.on:
                     o["brightness"] = b.dimming
-                    if b.temp: o["kelvin"] = b.temp
-                    if b.rgb: o["rgb"] = self._shown(b)
+                    if self._temp(b): o["kelvin"] = self._temp(b)
+                    c = self._shown(b) if b.rgb else None
+                    if c: o["rgb"] = c
                 out.append(o)
         return out
 

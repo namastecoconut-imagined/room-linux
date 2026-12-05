@@ -2,7 +2,7 @@
 # Renders every screen with sample data and fails if any QML error appears. Run before pushing.
 cd "$(dirname "$0")/.." || exit 1
 PY="${PY:-python3}"; fail=0
-for s in home homeone standby musicstandby music room clock clockedit weather reminders settings setconfirm setwifi setjoin volhud \
+for s in home homeone standby sbnight musicstandby music room clock clockedit weather reminders settings setconfirm setwifi setjoin volhud \
          setmore setmore-night setmore-standby setmore-sound setmore-updates catsdayhome catsdaystandby \
          sb-roofs-day sb-room-eve sb-wall-night sb-garden-day sb-garden-night sb-room-night-40 sb-room-eve-rain sbdemo roommap roommap-1 roommapdemo roomcal roompick-2 roomsel; do
   out=$(ROOM_DEMO=1 ROOM_WINDOWED=1 ROOM_SCREEN=$s ROOM_SHOT="/tmp/room-check-$s.png" ROOM_SHOT_MS=2500 \

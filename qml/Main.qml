@@ -128,7 +128,7 @@ Window {
                   : win.screen === "reminders" ? "reminders" : win.screen === "settings" ? "settings" : "other"
             roomName: win.roomName
             now: win.now
-            night: win.lateNight
+            night: win.lateNight || startScreen === "sbnight"         // (checks: sbnight — standby in night hours)
             dayTime: win.dayTime
             musicFace: win.musicFace
             sheet: startScreen === "musiclib" ? "library" : startScreen === "musicspk" ? "speakers" : ""

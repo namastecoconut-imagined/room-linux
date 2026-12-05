@@ -165,4 +165,6 @@ the clock faces, art, timers, text, the assistant's faces, the link — lives on
   it (its speakers, or a speaker it sends to; not Spotify on the phone), and music starting there brings it back. While it's off, a small sound brings it back: anything slightly over the room's background, like a
   snap of the fingers. Settings → More settings → Sound sets how far over, in dB (10 unless set; lower wakes on smaller
   sounds); the log says once a minute how loud the loudest sound was, to set it by.
+- In night hours (`nightStart`–`nightEnd`) standby is black, as on the tablet: no background lights, no drawn scene,
+  the clock and the day's facts a shade dimmer. (`ROOM_SCREEN=sbnight` shows it.)
 - Settings → This panel: switch to the desktop, or shut down.

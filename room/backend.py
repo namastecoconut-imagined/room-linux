@@ -635,13 +635,9 @@ class Room(QObject):
     @Slot()
     def snoozeAlert(self): self._things.snooze_alert()
 
-    # ---------------------------------------------------------------- lamps and scenes
+    # ---------------------------------------------------------------- lamps and presets
     @Slot(str)
     def toggleLamp(self, mac): self.lights.toggle_lamp(mac)
-
-    # the Room screen's scenes (the redesign: Relax 45 % candle, Read 90 % neutral, Movie 15 % candle, Night 5 % candle —
-    # the bulbs go no lower than 10 %)
-    ROOM_SCENES = {"Relax": (45, 2200), "Read": (90, 4000), "Movie": (15, 2200), "Night": (5, 2200)}
 
     @Slot(str, int)
     def setLampLevel(self, mac, level):
@@ -712,35 +708,6 @@ class Room(QObject):
         """The room as it is now, kept as that preset."""
         self.lights.save_preset(name, preset)
 
-    @Slot(str, str)
-    def roomScene(self, name, scene):
-        lv, k = self.ROOM_SCENES.get(scene, (60, 2700))
-        self.lights.set_room(name, on=True, level=lv, kelvin=k)
-
-    @Slot(result="QVariantList")
-    def houseScenes(self):
-        """The Scenes sheet's cards: [name, what it does] — scenes.json's, else the built-in four."""
-        return self.lights.house_scenes()
-
-    @Slot(str)
-    def houseScene(self, scene):
-        """One written in scenes.json; else the built-in: Evening: every room warm at half. Movie: the panel's room
-        very low, the rest off. Night / All off."""
-        if self.lights.apply_house(scene):
-            return
-        if scene == "Evening":
-            self.lights.set_room(None, on=True, level=50, kelvin=2500)
-        elif scene == "Movie":
-            for r in self.lights.rooms:
-                if r.get("name") == self.lights.here:
-                    self.lights.set_room(r["name"], on=True, level=12, kelvin=2200)
-                else:
-                    self.lights.set_room(r["name"], on=False)
-        elif scene == "Night":
-            self.night()
-        else:
-            self.allOff()
-
     # ---------------------------------------------------------------- what the screens do
     @Slot(str)
     def toggleRoom(self, name):
@@ -765,15 +732,6 @@ class Room(QObject):
     @Slot()
     def dimAll(self):
         self.lights.dim_all()
-
-    @Slot()
-    def night(self):
-        """Everything off except a low candle glow in the room the panel is in."""
-        for r in self.lights.rooms:
-            if r.get("name") == self.lights.here:
-                self.lights.set_room(r["name"], level=10, kelvin=2200)
-            else:
-                self.lights.set_room(r["name"], on=False)
 
     @Slot()
     def playLiked(self):

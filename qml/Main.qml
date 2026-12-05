@@ -131,7 +131,7 @@ Window {
             night: win.lateNight
             dayTime: win.dayTime
             musicFace: win.musicFace
-            sheet: startScreen === "musiclib" ? "library" : startScreen === "musicspk" ? "speakers" : startScreen === "scenes" ? "scenes" : ""
+            sheet: startScreen === "musiclib" ? "library" : startScreen === "musicspk" ? "speakers" : ""
             onSheetChanged: win.sheetOpen = sheet !== ""
             onOpenPlayer: win.screen = "music"
             onOpenRoom: (name) => { win.roomName = name; win.screen = "room" }

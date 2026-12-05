@@ -1,12 +1,12 @@
 import QtQuick
 
 // The redesign's sheets: they rise from the bottom (to y 540, where the screen answers touch) over the screen dimmed
-// 55 %. Scenes for the whole house, where the music plays (Spotify Connect speakers, and the Bluetooth speaker on
-// this panel), and your playlists and albums. Tap outside, or Close.
+// 55 %. Where the music plays (Spotify Connect speakers, and the Bluetooth speaker on this panel), and your
+// playlists and albums. Tap outside, or Close.
 Item {
     id: sh
     width: 1368; height: 912
-    property string kind: ""                   // "" (closed) · scenes · speakers · library
+    property string kind: ""                   // "" (closed) · speakers · library
     signal close()
     readonly property bool open: kind !== ""
     property string shown: ""                  // what's in it (kept while it slides away)
@@ -37,28 +37,12 @@ Item {
 
         Mono {
             x: 36; y: 30; color: Theme.w62
-            text: sh.shown === "scenes" ? "Scenes · the whole house" : sh.shown === "speakers" ? "Play on" : "Playlists and albums"
+            text: sh.shown === "speakers" ? "Play on" : "Playlists and albums"
         }
         Press {
             anchors.right: parent.right; anchors.rightMargin: 14; y: 14; width: cl.implicitWidth + 32; height: 46; pressScale: 0.94
             onTapped: sh.close()
             Mono { id: cl; anchors.centerIn: parent; text: "Close"; color: Theme.w62 }
-        }
-
-        // ------------------------------------------------------------ scenes, for the whole house
-        Row {
-            visible: sh.shown === "scenes"
-            x: 36; y: 72; spacing: 16
-            Repeater {
-                model: room.houseScenes()                  // (scenes.json, or the built-in four)
-                Press {
-                    width: (1280 - 72 - 48) / Math.max(4, room.houseScenes().length) - (room.houseScenes().length > 4 ? 16 : 0); height: 200; pressScale: 0.97
-                    onTapped: { room.houseScene(modelData[0]); sh.close() }
-                    Rectangle { anchors.fill: parent; radius: 16; color: "transparent"; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.14) }
-                    Serif { x: 22; y: 22; text: modelData[0]; font.pixelSize: 46 }
-                    Mono { x: 22; anchors.bottom: parent.bottom; anchors.bottomMargin: 22; width: parent.width - 44; text: modelData[1]; size: 12; color: Theme.w62 }
-                }
-            }
         }
 
         // ------------------------------------------------------------ where the music plays

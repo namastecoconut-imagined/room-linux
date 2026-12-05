@@ -17,6 +17,8 @@ Quick app (PySide6) with its own voice assistant. This covers 8–10 November 20
 - The Room screen's lights, redone: every lamp's row has a switch (a smart plug says "on or off", a bulb its level and
   a line to drag); tap names to pick any number of lamps and the controls act on them ("Pick all" / "None"); warmth is
   a line from candle to daylight instead of four chips; "Calibrate" is "Match by eye". `backend.setLampsLevel/Kelvin/Colour`.
+- Scenes leaves the top bar, and the whole-house Scenes sheet with it: with one room on the panel, its four presets
+  are the scenes (`scenes.json` keeps only `rooms`; a `house` section is ignored). `backend.houseScenes/houseScene/roomScene/night` go.
 - The tripod lamp can't do colour temperature (it only dims, and goes dark at 2200 K): a lamp with a `"Warm"` tuning in
   colours.json is sent that colour for candle and warm (`lights.py`, "warmth as a colour"); the screen reads it as warm.
 

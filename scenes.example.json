@@ -1,17 +1,94 @@
 {
-  "_about": "What Room's scenes do to the lights. Copy to ~/.config/room/scenes.json and edit; Room reads it at start and never writes it. A lamp is named as in config.json (case doesn't matter); '*' stands for any lamp (or room) not named; a lamp or room left out of a scene is left alone (in a room preset: off). Values: on (false = off), level 1-100, kelvin 2200-6500 or rgb [r,g,b]. A lamp on an Alexa plug only follows on/off.",
-  "house": [
-    {"name": "Evening", "about": "Warm, 50% everywhere", "rooms": {"*": {"level": 50, "kelvin": 2500}}},
-    {"name": "Movie", "about": "{here} low, rest off", "rooms": {"here": {"level": 12, "kelvin": 2200}, "*": {"on": false}}},
-    {"name": "Night", "about": "{here} glowing, rest off", "rooms": {"here": {"level": 10, "kelvin": 2200}, "*": {"on": false}}},
-    {"name": "All off", "about": "Every light", "rooms": {"*": {"on": false}}}
-  ],
+  "_about": "What each room's presets do to the lights. Copy to ~/.config/room/scenes.json and edit; Room reads it at start and never writes it. A lamp is named as in config.json (case doesn't matter); '*' stands for any lamp not named; a lamp left out of a preset is off. Values: on (false = off), level 1-100, kelvin 2200-6500 or rgb [r,g,b]. A lamp on an Alexa plug only follows on/off.",
   "rooms": {
     "Living Room": [
-      {"name": "Relax", "about": "45%, warm", "lamps": {"*": {"level": 45, "kelvin": 2200}}},
-      {"name": "Read", "about": "90%, neutral", "lamps": {"*": {"level": 90, "kelvin": 4000}}},
-      {"name": "Movie", "about": "15%, warm", "lamps": {"*": {"level": 15, "kelvin": 2200}}},
-      {"name": "Night", "about": "5%, candle", "lamps": {"*": {"level": 5, "kelvin": 2200}}}
+      {
+        "name": "Relax",
+        "about": "Bulbs 30%, dining lamp on",
+        "lamps": {
+          "Tripod lamp": {
+            "level": 30,
+            "kelvin": 2200
+          },
+          "Uplighter": {
+            "level": 30,
+            "kelvin": 2200
+          },
+          "Dining lamp": {
+            "on": true
+          },
+          "Sofa side lamp": {
+            "on": false
+          }
+        }
+      },
+      {
+        "name": "Read",
+        "about": "Everything on, bulbs 100% warm",
+        "lamps": {
+          "Tripod lamp": {
+            "level": 100,
+            "kelvin": 2700
+          },
+          "Uplighter": {
+            "level": 100,
+            "kelvin": 2700
+          },
+          "Dining lamp": {
+            "on": true
+          },
+          "Sofa side lamp": {
+            "on": true
+          }
+        }
+      },
+      {
+        "name": "Movie",
+        "about": "Bulbs violet 20%, plugs off",
+        "lamps": {
+          "Tripod lamp": {
+            "level": 20,
+            "rgb": [
+              164,
+              107,
+              255
+            ]
+          },
+          "Uplighter": {
+            "level": 20,
+            "rgb": [
+              164,
+              107,
+              255
+            ]
+          },
+          "Dining lamp": {
+            "on": false
+          },
+          "Sofa side lamp": {
+            "on": false
+          }
+        }
+      },
+      {
+        "name": "Night",
+        "about": "Tripod 10% warm, dining lamp on",
+        "lamps": {
+          "Tripod lamp": {
+            "level": 10,
+            "kelvin": 2700
+          },
+          "Uplighter": {
+            "on": false
+          },
+          "Dining lamp": {
+            "on": true
+          },
+          "Sofa side lamp": {
+            "on": false
+          }
+        }
+      }
     ]
   }
 }

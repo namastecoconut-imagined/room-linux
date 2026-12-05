@@ -21,7 +21,7 @@ Item {
     property bool night: false
     property bool dayTime: true
     property bool musicFace: false            // standby with the music (Main: only while it's actually playing)
-    property string sheet: ""                 // an open sheet: scenes · speakers · library
+    property string sheet: ""                 // an open sheet: speakers · library
     property bool hush: false                 // the assistant is up: what's in the top band fades right back (to 8 %)
     readonly property real hk: hush ? 0.08 : 1
     signal openPlayer()
@@ -929,7 +929,7 @@ Item {
             }
         }
     }
-    // top bar, left: Home · Clock · Weather · Reminders · Scenes
+    // top bar, left: Home · Clock · Weather · Reminders (the lights' scenes are the room's four presets, on the right)
     Mover {
         id: nav
         order: 13
@@ -944,7 +944,6 @@ Item {
             Btn { text: "Clock"; onTapped: sc.openClock() }
             Btn { text: "Weather"; onTapped: sc.openWeather() }
             Btn { text: "Reminders"; onTapped: sc.openReminders() }
-            Btn { text: "Scenes"; onTapped: sc.sheet = "scenes" }
         }
     }
     // top bar, right: the mic · settings (the lights' All off is with the lights now, as on the tablet)

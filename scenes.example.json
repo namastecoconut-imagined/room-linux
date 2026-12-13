@@ -17,7 +17,7 @@
           "Dining lamp": {
             "on": true
           },
-          "Sofa side lamp": {
+          "Entrance light": {
             "on": false
           }
         }
@@ -37,7 +37,7 @@
           "Dining lamp": {
             "on": true
           },
-          "Sofa side lamp": {
+          "Entrance light": {
             "on": true
           }
         }
@@ -65,7 +65,7 @@
           "Dining lamp": {
             "on": false
           },
-          "Sofa side lamp": {
+          "Entrance light": {
             "on": false
           }
         }
@@ -84,7 +84,7 @@
           "Dining lamp": {
             "on": true
           },
-          "Sofa side lamp": {
+          "Entrance light": {
             "on": false
           }
         }

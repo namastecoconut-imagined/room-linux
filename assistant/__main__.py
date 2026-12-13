@@ -383,27 +383,22 @@ class Assistant:
             while self.voice.busy and not self.cancelled:
                 time.sleep(0.05)
             return False
-        if self.on_dot and self.dot is not None:
-            # the Dot is the ear: barge-in is the Dot hearing "Alexa" over Room's voice (it fed a fresh detection)
-            self.dot._wake.clear()
-            while self.voice.busy and not self.cancelled:
-                if self.dot._wake.wait(timeout=0.1):
-                    self.dot._wake.clear()
-                    log("Alexa over Room's voice (Dot) — stopping it, listening")
-                    self.voice.stop()
-                    return True
-            return False
         import queue
+        # (with the Dot as the ear this listens in the Dot's sound, which keeps coming while Room talks)
         w = self.ears.wake
         w.reset()
+        if self.on_dot:
+            self.dot._wake.clear()
         while self.voice.busy and not self.cancelled:
             try:
                 f = self.ears.mic.q.get(timeout=0.1)
             except queue.Empty:
                 continue
             sc = w.score(f)
+            if self.on_dot and self.dot._wake.is_set():       # the Dot itself heard "Alexa" and started afresh
+                self.dot._wake.clear(); sc = 1.0
             if sc >= self.barge_threshold:
-                log(f"Alexa over Room's voice ({sc:.2f}) — stopping it, listening")
+                log(f"Alexa over Room's voice ({sc:.2f}{' · Dot' if self.on_dot else ''}) — stopping it, listening")
                 self.voice.stop()
                 w.reset(); self.ears.last_wake = time.time()
                 return True

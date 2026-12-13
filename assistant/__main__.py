@@ -261,8 +261,12 @@ class Assistant:
         # the +30 dB treble boost compensates for the Surface's enclosure-muffled mics; the Dot's mics are clean and
         # full-range, so the same boost over-drives the highs and Sarvam mishears ("how's the weather" → "uplighter")
         treble = 0.0 if self.on_dot else self.treble
+        # the list of names to expect (rooms, lamps) was for the Surface's muffled mic. On the Dot it turned requests
+        # Sarvam couldn't make out into lamp commands: "play Blue by Fred again", said from across the room, came
+        # back as "Living room uplighter" with the list and "Play Blue Boy again" without it (13 Dec, replayed)
+        terms = None if self.on_dot else self.keyterms()
         try:
-            text = sarvam(audio, self.sarvam_key, self.keyterms(), treble) if self.sarvam_key else ""
+            text = sarvam(audio, self.sarvam_key, terms, treble) if self.sarvam_key else ""
         except Exception as e:
             log("words:", e)
             self.answer("Sorry, I can't reach the internet right now.")

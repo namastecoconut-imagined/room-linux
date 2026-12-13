@@ -1,0 +1,141 @@
+"""The Echo Dot (a hassmic Wyoming satellite) as the assistant's ear, in place of the Surface mic.
+
+The Dot does the hard part on its own hardware — the "Alexa" wake word, echo cancelling and beamforming — and
+streams the result over Wi-Fi. This presents it to the rest of the assistant exactly like `listen.Mic` does: the
+same 80 ms int16 frames on a `.q`, so `Listener.record()` (VAD + Smart Turn) works unchanged. The wake word arrives
+as a signal, the way a tap on the panel does, so `Listener`'s own "Alexa" model isn't used while the Dot is the ear.
+
+It keeps the link up by itself (reconnecting with a backoff). `connected` says whether the Dot is reachable right
+now; the assistant uses that to fall back to the Surface mic when the Dot is away. Config (config.json):
+  "assistant": {"dot": {"host": "192.168.0.14", "port": 16700}}
+
+Nothing is sent back to the Dot to play — Room answers on the Surface's own speakers, as always.
+"""
+import asyncio
+import queue
+import threading
+import time
+
+import numpy as np
+
+from wyoming.client import AsyncTcpClient
+from wyoming.info import Describe
+from wyoming.satellite import RunSatellite
+from wyoming.audio import AudioStart, AudioChunk
+from wyoming.wake import Detection
+
+RATE, FRAME = 16000, 1280      # 80 ms frames, to match listen.py
+
+
+def log(*a):
+    print("[assistant]", *a, flush=True)
+
+
+class DotMic:
+    """Drop-in for listen.Mic: `.q` of int16 frames, `.start()`, `.stop()`, `.hold`, `.tee`. Adds `.wait_wake()`
+    (blocks until the Dot hears "Alexa") and `.connected` (an Event: set while the link is up)."""
+
+    def __init__(self, host, port=16700, on_wake=None):
+        self.host, self.port = host, int(port)
+        self.on_wake = on_wake                 # called (from the link thread) the moment the Dot hears "Alexa"
+        self.q: queue.Queue = queue.Queue(maxsize=200)
+        self.hold = None                       # (compat with Mic; the Dot does its own echo cancelling)
+        self.tee = None                        # (compat with Mic; tests)
+        self.stopping = False
+        self.connected = threading.Event()
+        self._wake = threading.Event()         # set on a detection, waited on by wait_wake()
+        self._buf = np.zeros(0, dtype=np.int16)
+        self._in_rate = RATE                   # the Dot's audio rate, from AudioStart (resampled if not 16 kHz)
+        self._thread = None
+
+    # -- the Mic interface the rest of the assistant uses --------------------
+    def start(self):
+        self._thread = threading.Thread(target=self._loop_thread, name="dotmic", daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self.stopping = True
+
+    def wait_wake(self) -> float:
+        """Block until the Dot hears the wake word (or the assistant is told to listen some other way). Returns a
+        nominal score, like Listener.wait_wake(). Mirrors a panel tap: the loop calls this, then record()."""
+        while not self.stopping:
+            if self._wake.wait(timeout=0.5):
+                self._wake.clear()
+                return 1.0
+            if not self.connected.is_set():
+                return -2.0            # the link is down — let the loop fall back to the Surface mic
+        return -1.0
+
+    # -- the Wyoming link ----------------------------------------------------
+    def _loop_thread(self):
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            loop.run_until_complete(self._run())
+        finally:
+            loop.close()
+
+    async def _run(self):
+        backoff = 3
+        while not self.stopping:
+            try:
+                async with AsyncTcpClient(self.host, self.port) as client:
+                    await client.write_event(Describe().event())
+                    await client.write_event(RunSatellite().event())
+                    self.connected.set()
+                    log(f"dot: connected to {self.host}:{self.port} — the Dot is the ear")
+                    backoff = 3
+                    await self._pump(client)
+            except Exception as e:
+                if not self.stopping:
+                    log(f"dot: link down ({e!r}); retrying in {backoff}s — Surface mic meanwhile")
+            finally:
+                self.connected.clear()
+            if self.stopping:
+                break
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 60)
+
+    async def _pump(self, client):
+        while not self.stopping:
+            ev = await client.read_event()
+            if ev is None:
+                return
+            if Detection.is_type(ev.type):
+                self._drain()                     # a new request: drop anything stale
+                self._buf = np.zeros(0, dtype=np.int16)
+                if self.on_wake:
+                    try:
+                        self.on_wake()
+                    except Exception:
+                        pass
+                self._wake.set()
+            elif AudioStart.is_type(ev.type):
+                a = AudioStart.from_event(ev)
+                self._in_rate = a.rate or RATE
+            elif AudioChunk.is_type(ev.type):
+                self._feed(AudioChunk.from_event(ev).audio)
+
+    # -- audio -> 80 ms int16 frames ----------------------------------------
+    def _feed(self, pcm_bytes: bytes):
+        a = np.frombuffer(pcm_bytes, dtype=np.int16)
+        if self._in_rate != RATE and a.size:
+            # simple linear resample to 16 kHz (the Dot normally already sends 16 kHz, so this rarely runs)
+            n = max(1, int(round(a.size * RATE / self._in_rate)))
+            a = np.interp(np.linspace(0, a.size, n, endpoint=False), np.arange(a.size), a).astype(np.int16)
+        self._buf = np.concatenate([self._buf, a]) if self._buf.size else a
+        while self._buf.size >= FRAME:
+            frame = self._buf[:FRAME].copy()
+            self._buf = self._buf[FRAME:]
+            try:
+                self.q.put_nowait(frame)
+            except queue.Full:
+                pass
+
+    def _drain(self):
+        try:
+            while True:
+                self.q.get_nowait()
+        except queue.Empty:
+            pass

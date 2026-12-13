@@ -25,6 +25,7 @@ threadpoolctl==3.8.0
 tqdm==4.70.1
 typing-extensions==4.16.0
 urllib3==2.8.0
+wyoming==1.12.0
 # wake-word engines, installed without their training extras
 livekit-wakeword==2.1.1
 openwakeword==0.6.0

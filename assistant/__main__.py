@@ -44,8 +44,19 @@ class Assistant:
         self.brain = Brain(key, cfg.get("anthropicModel"), room="living room") if key else None
         self.computer = Computer(cfg.get("computer"))
         self.link = Link(on_command=self.command)
-        self.mic = Mic(float(a.get("micLevel", 0.65)), echo=a.get("echoCancel", True) is not False)
-        self.ears = Listener(self.mic, Wake(a.get("wakeThreshold")), VAD())
+        self.surface_mic = Mic(float(a.get("micLevel", 0.65)), echo=a.get("echoCancel", True) is not False)
+        self.ears = Listener(self.surface_mic, Wake(a.get("wakeThreshold")), VAD())
+        # the Echo Dot as the ear when it's reachable, the Surface mic otherwise (assistant.dot in config.json)
+        self.on_dot = False
+        self.dot = None
+        dot = a.get("dot")
+        if dot and dot.get("host"):
+            try:
+                from .dotmic import DotMic
+                self.dot = DotMic(dot["host"], dot.get("port", 16700))
+                log(f"dot: {dot['host']}:{dot.get('port', 16700)} — the ear when reachable, Surface mic otherwise")
+            except Exception as e:
+                log("dot: couldn't set up —", repr(e))
         # after a question, how long it waits for your answer before giving up ("assistant": {"followWait": 4}); it
         # was 6 s after every answer, question or not, and the open mic took stray talk as requests (5 Dec)
         self.follow_wait = float(a.get("followWait", 4.0))
@@ -64,7 +75,7 @@ class Assistant:
         # voice is taken out of the mic and "Alexa" over an answer stands out. (It was paused because its Python work
         # competed with the voice and made it break up — back when the Dolby filter was eating half a core.)
         self.echo_speaking = a.get("echoWhileSpeaking", True) is not False
-        self.mic.hold = lambda: self.voice.busy and not self.echo_speaking
+        self.surface_mic.hold = lambda: self.voice.busy and not self.echo_speaking
         self.floor_set = a.get("voiceFloor")
         self.duck = Duck(self.floor())
         self.ears.on_level = lambda v: self.link.send({"t": "level", "v": round(v, 3)})
@@ -135,11 +146,20 @@ class Assistant:
     # ---------------------------------------------------------------- the loop
     def run(self):
         self.link.start()
-        self.mic.start()
+        self.surface_mic.start()
+        if self.dot:
+            self.dot.start()
         log("ready — say \"Alexa\"")
         while True:
-            score = self.ears.wait_wake()
-            log(f"Alexa ({score:.2f})" if score >= 0 else "tap — listening")
+            if self.dot is not None and self.dot.connected.is_set():
+                self.ears.mic, self.on_dot = self.dot, True      # record() reads the Dot's frames
+                score = self.dot.wait_wake()
+                if score == -2.0:                                # the Dot dropped while waiting — re-pick the ear
+                    continue
+            else:
+                self.ears.mic, self.on_dot = self.surface_mic, False
+                score = self.ears.wait_wake()
+            log((f"Alexa ({score:.2f})" if score >= 0 else "tap — listening") + (" · Dot" if self.on_dot else ""))
             try:
                 self.conversation()
             except Exception as e:
@@ -310,12 +330,22 @@ class Assistant:
             while self.voice.busy and not self.cancelled:
                 time.sleep(0.05)
             return False
+        if self.on_dot and self.dot is not None:
+            # the Dot is the ear: barge-in is the Dot hearing "Alexa" over Room's voice (it fed a fresh detection)
+            self.dot._wake.clear()
+            while self.voice.busy and not self.cancelled:
+                if self.dot._wake.wait(timeout=0.1):
+                    self.dot._wake.clear()
+                    log("Alexa over Room's voice (Dot) — stopping it, listening")
+                    self.voice.stop()
+                    return True
+            return False
         import queue
         w = self.ears.wake
         w.reset()
         while self.voice.busy and not self.cancelled:
             try:
-                f = self.mic.q.get(timeout=0.1)
+                f = self.ears.mic.q.get(timeout=0.1)
             except queue.Empty:
                 continue
             sc = w.score(f)

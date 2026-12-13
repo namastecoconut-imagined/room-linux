@@ -199,7 +199,7 @@ class Assistant:
         if self.brain:
             self.brain.warm()
         self.state(state="listening", stage="follow" if follow else "wake", heard="", reply="", line="", card="")
-        if not follow:
+        if not follow and not self.on_dot:        # on the Dot its own chime is the "listening" cue — don't double it
             self.voice.player.begin(); self.voice.player.feed(*chime()); self.voice.player.end()
         t0 = time.time()
         onset = self.follow_wait if follow else Listener.ONSET
@@ -212,8 +212,11 @@ class Assistant:
             self.state(state="idle", stage="idle" if follow else "miss")
             return False
         self.state(state="thinking", stage="think")
+        # the +30 dB treble boost compensates for the Surface's enclosure-muffled mics; the Dot's mics are clean and
+        # full-range, so the same boost over-drives the highs and Sarvam mishears ("how's the weather" → "uplighter")
+        treble = 0.0 if self.on_dot else self.treble
         try:
-            text = sarvam(audio, self.sarvam_key, self.keyterms(), self.treble) if self.sarvam_key else ""
+            text = sarvam(audio, self.sarvam_key, self.keyterms(), treble) if self.sarvam_key else ""
         except Exception as e:
             log("words:", e)
             self.answer("Sorry, I can't reach the internet right now.")

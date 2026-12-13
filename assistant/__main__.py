@@ -275,6 +275,7 @@ class Assistant:
         if here:
             if any(a.get("kind") == "volume" for a in here):
                 self.duck.up()          # music back first, so the new volume isn't undone when the duck lifts
+                self.duck.settle()      # …and really back, before Room sets the new one (duck.settle)
             s = self.link.request({"t": "run", "actions": here}, 15)
             summary.append(s if s is not None else "couldn't reach the panel")
         looked = None

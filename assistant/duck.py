@@ -35,9 +35,20 @@ class Duck:
     def up(self):
         self.q.put("up")
 
+    def settle(self, timeout=3.0):
+        """Wait until everything asked for so far has been done. Before Room is asked to set a volume: up() only
+        queues the speaker's level going back, and it landed just after Room's new volume — "volume to maximum"
+        was set to 100 and put back to where it had been, every time (13 Dec)."""
+        done = threading.Event()
+        self.q.put(done)
+        done.wait(timeout)
+
     def _worker(self):
         while True:
             want = self.q.get()
+            if isinstance(want, threading.Event):
+                want.set()
+                continue
             try:
                 # the music down FIRST, then the speaker up: the other way round, the music blared for a moment
                 if want == "down" and not self.saved:

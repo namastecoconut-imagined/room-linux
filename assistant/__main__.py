@@ -187,6 +187,8 @@ class Assistant:
             follow = True
         self.duck.up()
         self.talking = False
+        if self.on_dot and self.dot is not None:
+            self.dot.pipeline_done()      # the Dot streamed through the turn (incl. follow-ups); let it idle now
 
     def turn(self, follow: bool) -> bool:
         """One request and its answer. True if it should listen again (it asked a question)."""

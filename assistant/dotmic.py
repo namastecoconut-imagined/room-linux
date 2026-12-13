@@ -21,9 +21,10 @@ import numpy as np
 from wyoming.client import AsyncTcpClient
 from wyoming.info import Describe
 from wyoming.satellite import RunSatellite
-from wyoming.audio import AudioStart, AudioChunk
+from wyoming.audio import AudioStart, AudioStop, AudioChunk
 from wyoming.wake import Detection
 from wyoming.ping import Ping, Pong
+from wyoming.pipeline import RunPipeline
 
 RATE, FRAME = 16000, 1280      # 80 ms frames, to match listen.py
 
@@ -48,6 +49,8 @@ class DotMic:
         self._buf = np.zeros(0, dtype=np.int16)
         self._in_rate = RATE                   # the Dot's audio rate, from AudioStart (resampled if not 16 kHz)
         self._thread = None
+        self._loop = None                      # the link thread's event loop (for pipeline_done from another thread)
+        self._client = None                    # the live Wyoming client, while connected
 
     # -- the Mic interface the rest of the assistant uses --------------------
     def start(self):
@@ -68,9 +71,28 @@ class DotMic:
                 return -2.0            # the link is down — let the loop fall back to the Surface mic
         return -1.0
 
+    def pipeline_done(self):
+        """Tell the Dot the request is handled, so it stops streaming and its ring goes off and the next "Alexa"
+        starts fresh. hassmic ran a wake→asr→tts pipeline; we hand back an empty tts reply (Room speaks the real
+        answer on the Surface). Safe to call from the assistant thread — it runs on the link thread's loop."""
+        loop, client = self._loop, self._client
+        if loop is not None and client is not None and self.connected.is_set():
+            try:
+                asyncio.run_coroutine_threadsafe(self._end(client), loop)
+            except Exception:
+                pass
+
+    async def _end(self, client):
+        try:
+            await client.write_event(AudioStart(rate=RATE, width=2, channels=1, timestamp=0).event())
+            await client.write_event(AudioStop(timestamp=0).event())
+        except Exception:
+            pass
+
     # -- the Wyoming link ----------------------------------------------------
     def _loop_thread(self):
         loop = asyncio.new_event_loop()
+        self._loop = loop
         asyncio.set_event_loop(loop)
         try:
             loop.run_until_complete(self._run())
@@ -84,6 +106,7 @@ class DotMic:
                 async with AsyncTcpClient(self.host, self.port) as client:
                     await client.write_event(Describe().event())
                     await client.write_event(RunSatellite().event())
+                    self._client = client
                     self.connected.set()
                     log(f"dot: connected to {self.host}:{self.port} — the Dot is the ear")
                     backoff = 3
@@ -95,6 +118,7 @@ class DotMic:
                     log(f"dot: link down ({e!r}); retrying in {backoff}s — Surface mic meanwhile")
             finally:
                 self.connected.clear()
+                self._client = None
             if self.stopping:
                 break
             await asyncio.sleep(backoff)
@@ -108,7 +132,9 @@ class DotMic:
             if Ping.is_type(ev.type):
                 await client.write_event(Pong(text=Ping.from_event(ev).text).event())   # keepalive: the Dot drops us without it
                 continue
-            if Detection.is_type(ev.type):
+            if RunPipeline.is_type(ev.type) or Detection.is_type(ev.type):
+                # hassmic's wake signal: it sends run-pipeline (not a detection event) when it hears "Alexa",
+                # then streams the request's audio. Treat either as "the Dot woke".
                 self._drain()                     # a new request: drop anything stale
                 self._buf = np.zeros(0, dtype=np.int16)
                 if self.on_wake:

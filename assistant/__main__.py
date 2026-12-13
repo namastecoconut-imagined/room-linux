@@ -245,25 +245,20 @@ class Assistant:
         if self.brain:
             self.brain.warm()
         self.state(state="listening", stage="follow" if follow else "wake", heard="", reply="", line="", card="")
-        def ding():
-            self.voice.player.begin(); self.voice.player.feed(*chime()); self.voice.player.end()
         fresh_dot = self.on_dot and self.dot is not None and not follow and getattr(self, "_dot_woke", False)
         self._dot_woke = False
-        if fresh_dot and self.dot_wake_sent:
-            # The Dot sends "Alexa" itself with the request (its "Wake word in the request": far more of a short or
-            # distant request is understood with it). So: nothing in the first 1.7 s (0.8 s of silence the Dot puts
-            # first, then the wake word) starts or ends a request — "Alexa", a breath, then the request was ending
-            # on the breath; Sarvam gets the stream whole, wake word included (it's taken off the words after); and
-            # the chime plays only if you wait, not over the first word of a request said straight on (the Dot can't
-            # tell Room's chime from the room, and the 0.6 s blanked for it was landing on "play…") — 13 Dec
-            self.ears.tail, self.ears.whole_from = 1.7, 0.5
-            self.ears.on_wait = lambda: (self.dot.mute(0.6), ding())
+        if fresh_dot:
+            # A request the Dot began: its sound goes to Sarvam whole and untouched (from 0.5 s: the Dot puts 0.8 s
+            # of silence first), and no chime — the Dot's light ring says it's listening, and any chime, the Dot's
+            # or Room's, ended up in its microphones over the first word. With the Dot's "Wake word in the request"
+            # on, the stream opens with "Alexa": nothing in the first 1.7 s starts or ends a request, or "Alexa", a
+            # breath, then the request ended on the breath (14 Dec).
+            self.ears.tail = 1.7 if self.dot_wake_sent else Listener.TAIL
+            self.ears.whole_from = 0.5
         else:
-            self.ears.tail, self.ears.whole_from, self.ears.on_wait = Listener.TAIL, None, None
-            if not follow:
-                if self.on_dot and self.dot is not None:
-                    self.dot.mute(0.6)            # the Dot would hear Room's chime (0.22 s) as the start of a request
-                ding()
+            self.ears.tail, self.ears.whole_from = Listener.TAIL, None
+            if not follow and not self.on_dot:
+                self.voice.player.begin(); self.voice.player.feed(*chime()); self.voice.player.end()
         t0 = time.time()
         onset = self.follow_wait if follow else Listener.ONSET
         audio, info = self.ears.record(onset=onset, fresh=follow)

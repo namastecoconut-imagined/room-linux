@@ -10,6 +10,10 @@ now; the assistant uses that to fall back to the Surface mic when the Dot is awa
   "assistant": {"dot": {"host": "192.168.0.14", "port": 16700}}
 
 Nothing is sent back to the Dot to play — Room answers on the Surface's own speakers, as always.
+
+The Dot's sound goes through untouched. Its own settings are meant to be: "Wake word in the request" on, "Wake
+sound" off, "Wake sound removal" off, "Noise reduction" off, "Mic level" -26 dBFS (14 Dec: a night of cutting the
+Dot's chime out of its stream, and blanking it for Room's own, ended with both chimes off instead).
 """
 import asyncio
 import queue
@@ -42,7 +46,6 @@ class DotMic:
         self.keep = bool(keep)                 # fault-finding ("dot": {"keep": true}): see save()
         self._raw = bytearray()                # with keep: everything the Dot sent since the last wake, untouched
         self._full = 0                         # frames lost because nothing was reading the queue
-        self._mute_until = 0.0                 # see mute()
         self.on_wake = on_wake                 # called (from the link thread) the moment the Dot hears "Alexa"
         self.q: queue.Queue = queue.Queue(maxsize=200)
         self.hold = None                       # (compat with Mic; the Dot does its own echo cancelling)
@@ -55,7 +58,6 @@ class DotMic:
         self._buf = np.zeros(0, dtype=np.int16)
         self._in_rate = RATE                   # the Dot's audio rate, from AudioStart (resampled if not 16 kHz)
         self._thread = None
-        self._skip = None                      # after a wake: dropping the Dot's own chime from its stream (see _chime)
         self._loop = None                      # the link thread's event loop (for pipeline_done from another thread)
         self._client = None                    # the live Wyoming client, while connected
 
@@ -80,12 +82,6 @@ class DotMic:
             if end and time.time() >= end:
                 return None
         return -2.0
-
-    def mute(self, seconds: float):
-        """Blank what the Dot hears for this long from now: Room is about to play its own chime on the Surface, and
-        the Dot can't tell that apart from the room (its own chime, left in, was taken for a request — 13 Dec).
-        The sound is replaced with silence rather than dropped, so the timing of what follows is unchanged."""
-        self._mute_until = time.time() + seconds
 
     def pipeline_done(self):
         """Tell the Dot the request is handled, so it stops streaming and its ring goes off and the next "Alexa"
@@ -175,7 +171,6 @@ class DotMic:
                 # then streams the request's audio. Treat either as "the Dot woke".
                 self._drain()                     # a new request: drop anything stale
                 self._buf = np.zeros(0, dtype=np.int16)
-                self._skip = {"n": 0, "onset": None}
                 self._raw = bytearray()
                 self._full = 0
                 if self.on_wake:
@@ -195,8 +190,6 @@ class DotMic:
         if self.keep and len(self._raw) < RATE * 2 * 20:
             self._raw += pcm_bytes
         a = np.frombuffer(pcm_bytes, dtype=np.int16)
-        if time.time() < self._mute_until:
-            a = np.zeros_like(a)
         if self._in_rate != RATE and a.size:
             # simple linear resample to 16 kHz (the Dot normally already sends 16 kHz, so this rarely runs)
             n = max(1, int(round(a.size * RATE / self._in_rate)))
@@ -205,8 +198,6 @@ class DotMic:
         while self._buf.size >= FRAME:
             frame = self._buf[:FRAME].copy()
             self._buf = self._buf[FRAME:]
-            if self._skip is not None and self._chime(frame):
-                continue
             try:
                 self.q.put_nowait(frame)
             except queue.Full:
@@ -233,43 +224,6 @@ class DotMic:
                 + (f" · {self._full} frames lost (queue full)" if self._full else ""))
         except Exception as e:
             log("dot: couldn't keep the recording:", repr(e))
-
-    CHIME_LOUD, CHIME_BY, CHIME_LEN = -15.0, 1.5, 0.75
-
-    def _chime(self, frame) -> bool:
-        """True while this frame is held back or dropped as the Dot's own wake chime, which it sends down its mic
-        stream: about 0.8 s of silence, then a ~0.7 s tone peaking around -9 dBFS (measured 13 Dec, nine recordings;
-        the loudest speech frame was -20). Left in, the listener took the chime for a 0.6 s request and Sarvam made
-        a lamp name out of it. Frames are held from the wake; when the loud burst comes, everything up to 0.75 s
-        after it starts is dropped. If no burst comes in the first 1.5 s (the Dot's wake sound is off), the held
-        frames are all let through, so nothing said straight after "Alexa" is lost."""
-        k = self._skip
-        t = k["n"] * FRAME / RATE
-        k["n"] += 1
-        if k["onset"] is None:
-            rms = float(np.sqrt(np.mean(frame.astype(np.float32) ** 2)))
-            if 20 * np.log10(max(rms, 1.0) / 32768) > self.CHIME_LOUD:
-                k["onset"] = t
-                k["held"] = []
-                return True
-            k.setdefault("held", []).append(frame)
-            if t >= self.CHIME_BY:
-                self._skip = None
-                for f in k["held"][:-1]:            # (the caller queues this last frame itself)
-                    try:
-                        self.q.put_nowait(f)
-                    except queue.Full:
-                        self._full += 1
-                if self.keep:
-                    log(f"dot: no chime in the first {self.CHIME_BY} s — nothing cut")
-                return False
-            return True
-        if t >= k["onset"] + self.CHIME_LEN:
-            self._skip = None
-            if self.keep:
-                log(f"dot: chime at {k['onset']:.2f} s — the first {t:.2f} s cut")
-            return False
-        return True
 
     def _drain(self):
         try:

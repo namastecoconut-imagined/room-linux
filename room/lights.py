@@ -43,7 +43,7 @@ def _spec(x: dict) -> list:
     return [1, int(x.get("level", 100)), int(x.get("kelvin", 2700)), -1, 0, 0]
 from .wiz import SCENES as WIZ_SCENES, WizClient, norm_mac
 
-# a room's four presets (from the tablet, 26 Nov): each sets every lamp its own way. A room with bedside lamps (the
+# a room's presets (four built in, from the tablet, 26 Nov; scenes.json may write up to five): each sets every lamp its own way. A room with bedside lamps (the
 # bedroom) has its own; any other room the four plain ones. Hold one on the screen to keep the room as it is now
 # in its place (kept in presets.json, per room); until then a preset is its default.
 PLAIN = [("Relax", "45%, warm", 45, 2200), ("Read", "90%, neutral", 90, 4000), ("Movie", "15%, warm", 15, 2200),
@@ -196,7 +196,7 @@ class Lights(QObject):
         out = []
         mine = (self.scenes.get("rooms") or {}).get(room.get("name", ""))
         if isinstance(mine, list) and mine:                # written in scenes.json: each lamp by its name
-            for e in mine[:4]:
+            for e in mine[:5]:
                 each = {str(k).lower(): v for k, v in (e.get("lamps") or {}).items()}
                 lamps = {mac: _spec(each.get(n, each.get(mac, each.get("*", {"on": False})))) for mac, n in zip(macs, names)}
                 p = {"name": str(e.get("name", "Scene")), "about": str(e.get("about", "")), "saved": False, "lamps": lamps}

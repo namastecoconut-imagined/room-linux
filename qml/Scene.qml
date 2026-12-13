@@ -1129,11 +1129,13 @@ Item {
         Repeater {
             model: one.r && one.r.presets ? one.r.presets : []
             Press {
-                x: 0; y: 80 + index * 52; width: 180; height: 44; pressScale: 0.95
+                // four rows as before; a fifth (scenes.json) sits them closer, the last one's foot level with the music card's (y 862)
+                readonly property bool five: one.r.presets.length > 4
+                x: 0; y: (five ? 78 : 80) + index * (five ? 43.5 : 52); width: 180; height: five ? 40 : 44; pressScale: 0.95
                 onTapped: room.roomPreset(one.r.name, modelData.name)
                 Rectangle { anchors.fill: parent; radius: 10; color: Qt.rgba(1, 1, 1, 0.11); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.08) }
                 Icon { x: 14; anchors.verticalCenter: parent.verticalCenter; size: 18; color: Qt.rgba(1, 1, 1, 0.9)
-                       name: modelData.name === "Read" ? "read" : modelData.name === "Movie" ? "movie" : modelData.name === "Wake up" ? "wake" : "moon" }
+                       name: modelData.name === "Read" ? "read" : modelData.name === "Movie" ? "movie" : modelData.name === "Wake up" ? "wake" : modelData.name === "Bright" ? "bulb" : "moon" }
                 T { x: 42; anchors.verticalCenter: parent.verticalCenter; text: modelData.name; font.pixelSize: 19; color: "white" }
             }
         }

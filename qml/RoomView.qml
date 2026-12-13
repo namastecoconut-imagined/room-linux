@@ -242,13 +242,14 @@ Item {
         Repeater {
             model: rv.r && rv.r.presets ? rv.r.presets : []
             Press {
-                width: 141; height: 64; pressScale: 0.96
+                // four fill the 600 px as before; a fifth (scenes.json) narrows them all
+                width: rv.r && rv.r.presets.length > 4 ? (600 - 12 * (rv.r.presets.length - 1)) / rv.r.presets.length : 141; height: 64; pressScale: 0.96
                 onTapped: room.roomPreset(rv.name, modelData.name)
                 onHeld: room.savePreset(rv.name, modelData.name)
                 Rectangle { anchors.fill: parent; radius: 16; color: Qt.rgba(1, 1, 1, 0.11); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.08) }
                 Icon {
                     x: 14; anchors.verticalCenter: parent.verticalCenter; size: 21; color: Qt.rgba(1, 1, 1, 0.9)
-                    name: modelData.name === "Read" ? "read" : modelData.name === "Movie" ? "movie" : modelData.name === "Wake up" ? "wake" : "moon"
+                    name: modelData.name === "Read" ? "read" : modelData.name === "Movie" ? "movie" : modelData.name === "Wake up" ? "wake" : modelData.name === "Bright" ? "bulb" : "moon"
                 }
                 T { x: 43; width: parent.width - 47; anchors.verticalCenter: parent.verticalCenter; text: modelData.name; font.pixelSize: 19; elide: Text.ElideRight }
             }

@@ -35,6 +35,12 @@ class Duck:
     def up(self):
         self.q.put("up")
 
+    def cover(self):
+        """Music that started during the conversation goes down too. A song Room was just asked for starts on a new
+        stream at its full level while the speaker is still set for Room's voice: it played loud over the answer,
+        then dropped when the conversation ended (14 Dec). Only while a conversation has things turned down."""
+        self.q.put("cover")
+
     def settle(self, timeout=3.0):
         """Wait until everything asked for so far has been done. Before Room is asked to set a volume: up() only
         queues the speaker's level going back, and it landed just after Room's new volume — "volume to maximum"
@@ -56,6 +62,16 @@ class Duck:
                         self.saved[sid] = (app, v)
                         subprocess.run(["wpctl", "set-volume", str(sid), f"{v * LEVEL:.3f}"], timeout=2,
                                        stderr=subprocess.DEVNULL)
+                if want == "down":
+                    self.on = True
+                if want == "up":
+                    self.on = False
+                if want == "cover" and getattr(self, "on", False):
+                    for sid, app, v in self._streams():
+                        if sid not in self.saved:
+                            self.saved[sid] = (app, v)
+                            subprocess.run(["wpctl", "set-volume", str(sid), f"{v * LEVEL:.3f}"], timeout=2,
+                                           stderr=subprocess.DEVNULL)
                 if want == "down" and self.sink_was is None:
                     self.target = self._target()
                     if self.target is None:

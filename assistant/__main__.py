@@ -353,6 +353,9 @@ class Assistant:
                 self.duck.up()          # music back first, so the new volume isn't undone when the duck lifts
                 self.duck.settle()      # …and really back, before Room sets the new one (duck.settle)
             s = self.link.request({"t": "run", "actions": here}, 15)
+            if any(a.get("kind") in ("play", "music") for a in here):
+                for after in (0.4, 1.0, 2.0, 3.5, 6.0):        # the new song's stream appears a moment later
+                    threading.Timer(after, lambda: self.talking and self.duck.cover()).start()
             summary.append(s if s is not None else "couldn't reach the panel")
         looked = None
         for a in actions:

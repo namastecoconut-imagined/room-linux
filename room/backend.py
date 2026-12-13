@@ -442,7 +442,7 @@ class Room(QObject):
              "homeIdleSec": (300, 60, 1800), "homePlayingSec": (300, 60, 1800), "musicSec": (300, 60, 1800),
              "menuStandbySec": (180, 60, 1800),
              "roomMic": (True,), "wakeAbove": (10, 3, 25), "airplayToBluetooth": (True,), "speakerHeadroomDb": (4, 0, 12),
-             "assistantVolume": (85, 10, 100),
+             "assistantVolume": (85, 10, 100), "assistantSurfaceMic": (True,),
              "lyricsTrim": (0, -30, 30)}             # the lyrics' timing, fine-tuned by ear: tenths of a second later      # the speaker while Room talks, % (the assistant reads it)
 
     def _panel_value(self, k):

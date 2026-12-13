@@ -504,6 +504,9 @@ Item {
                    Step { value: sv.pget("assistantVolume", 85) + " %"
                           onLess: sv.pset("assistantVolume", Math.max(10, sv.pget("assistantVolume", 85) - 5))
                           onMore: sv.pset("assistantVolume", Math.min(100, sv.pget("assistantVolume", 85) + 5)) } }
+            // with an Echo Dot as the assistant's ear, the Surface's own mic, echo cancelling and wake word rest
+            Line { label: "Listen on the Surface too"; sub: "Off: only if the Echo Dot is away"
+                   Toggle { on: sv.pget("assistantSurfaceMic", true); onTapped: sv.pset("assistantSurfaceMic", !on) } }
         }
         Column {
             visible: more.page === "sound"; x: 36 + 572 + 64; y: 92

@@ -395,6 +395,7 @@ class Listener:
         self.last_wake = 0.0
         self.tap = threading.Event()        # a tap on the panel: listen now, no wake word needed
         self.abort = threading.Event()      # stop listening to this request (a tap to cancel)
+        self.leave = threading.Event()      # stop waiting for the wake word (the Dot is back: it's the ear again)
         self.on_level = None                # called ~12 times a second with your voice's level (0…1) while recording
         self.floor = -50.0                  # the room's own hum (dB), followed as it goes: the level is your voice above it
 
@@ -406,6 +407,9 @@ class Listener:
             if self.tap.is_set():
                 self.tap.clear()
                 return -1.0
+            if self.leave.is_set():
+                self.leave.clear()
+                return -3.0
             try:
                 f = self.mic.q.get(timeout=0.5)
             except queue.Empty:

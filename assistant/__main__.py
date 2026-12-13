@@ -44,8 +44,9 @@ class Assistant:
         self.brain = Brain(key, cfg.get("anthropicModel"), room="living room") if key else None
         self.computer = Computer(cfg.get("computer"))
         self.link = Link(on_command=self.command)
-        self.surface_mic = Mic(float(a.get("micLevel", 0.65)), echo=a.get("echoCancel", True) is not False)
-        self.ears = Listener(self.surface_mic, Wake(a.get("wakeThreshold")), VAD())
+        self.mic_level, self.mic_echo = float(a.get("micLevel", 0.65)), a.get("echoCancel", True) is not False
+        self.surface_mic = None            # started by _surface() when it's needed (run())
+        self.ears = Listener(None, Wake(a.get("wakeThreshold")), VAD())
         # the Echo Dot as the ear when it's reachable, the Surface mic otherwise (assistant.dot in config.json)
         self.on_dot = False
         self.dot = None
@@ -75,7 +76,6 @@ class Assistant:
         # voice is taken out of the mic and "Alexa" over an answer stands out. (It was paused because its Python work
         # competed with the voice and made it break up — back when the Dolby filter was eating half a core.)
         self.echo_speaking = a.get("echoWhileSpeaking", True) is not False
-        self.surface_mic.hold = lambda: self.voice.busy and not self.echo_speaking
         self.floor_set = a.get("voiceFloor")
         self.duck = Duck(self.floor())
         self.ears.on_level = lambda v: self.link.send({"t": "level", "v": round(v, 3)})
@@ -144,22 +144,64 @@ class Assistant:
         self.link.send(dict({"t": "state"}, **kw))
 
     # ---------------------------------------------------------------- the loop
+    AWAY = 30.0        # the Dot unreachable this long: the Surface's own mic takes over until it's back
+
+    def surface_needed(self, dot_up: bool) -> bool:
+        """Should the Surface's own mic (with its echo cancelling and wake word) be running? Always without a Dot.
+        With one: only if Settings → More settings → Sound → "Listen on the Surface too" is on, or the Dot has been
+        away for AWAY seconds. That mic, its echo canceller and its wake word were all running beside the Dot for
+        nothing (13 Dec)."""
+        if self.dot is None:
+            return True
+        now = time.time()
+        if now - getattr(self, "_set_at", 0) > 2:
+            self._set_at = now
+            try:
+                s = json.load(open(os.path.expanduser("~/.config/room/settings.json")))
+            except (OSError, ValueError):
+                s = {}
+            self._too = s.get("assistantSurfaceMic") is not False
+        if self._too or dot_up:
+            return self._too
+        return now - (self.dot.down_since or now) >= self.AWAY
+
+    def _surface(self, on: bool, why=""):
+        if on and self.surface_mic is None:
+            log("the Surface's mic: on" + (f" — {why}" if why else ""))
+            self.surface_mic = Mic(self.mic_level, echo=self.mic_echo)
+            self.surface_mic.hold = lambda: self.voice.busy and not self.echo_speaking
+            self.surface_mic.start()
+        elif not on and self.surface_mic is not None:
+            log("the Surface's mic: off" + (f" — {why}" if why else ""))
+            self.surface_mic.stop()
+            self.surface_mic = None
+
     def run(self):
         self.link.start()
-        self.surface_mic.start()
         if self.dot:
+            self.dot.on_connect = self.ears.leave.set      # stop waiting on the Surface mic: the Dot is the ear again
             self.dot.start()
-            self.dot.connected.wait(timeout=8.0)     # let the Dot's link come up before the first wake, or the Surface mic grabs it
+            self.dot.connected.wait(timeout=8.0)     # let the Dot's link come up before the first wake
         log("ready — say \"Alexa\"")
         while True:
-            if self.dot is not None and self.dot.connected.is_set():
+            dot_up = self.dot is not None and self.dot.connected.is_set()
+            need = self.surface_needed(dot_up)
+            self._surface(need, "" if self.dot is None else
+                          ("the Dot is the ear" if not need else
+                           "set to listen on the Surface too" if self._too else f"the Dot has been away {self.AWAY:.0f} s"))
+            if dot_up:
                 self.ears.mic, self.on_dot = self.dot, True      # record() reads the Dot's frames
-                score = self.dot.wait_wake()
-                if score == -2.0:                                # the Dot dropped while waiting — re-pick the ear
+                score = self.dot.wait_wake(timeout=3.0)
+                if score is None or score == -2.0:               # nothing yet, or the Dot dropped: look again
                     continue
-            else:
+            elif self.surface_mic is not None:
                 self.ears.mic, self.on_dot = self.surface_mic, False
                 score = self.ears.wait_wake()
+                if score == -3.0:                                # the Dot is back
+                    continue
+            else:
+                time.sleep(0.5)                                  # the Dot just dropped: give it AWAY seconds
+                continue
             log((f"Alexa ({score:.2f})" if score >= 0 else "tap — listening") + (" · Dot" if self.on_dot else ""))
             try:
                 self.conversation()

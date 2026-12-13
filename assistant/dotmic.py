@@ -49,6 +49,8 @@ class DotMic:
         self.tee = None                        # (compat with Mic; tests)
         self.stopping = False
         self.connected = threading.Event()
+        self.down_since = time.time()          # when the link went away (None while it's up)
+        self.on_connect = None                 # called when the link comes up
         self._wake = threading.Event()         # set on a detection, waited on by wait_wake()
         self._buf = np.zeros(0, dtype=np.int16)
         self._in_rate = RATE                   # the Dot's audio rate, from AudioStart (resampled if not 16 kHz)
@@ -65,16 +67,19 @@ class DotMic:
     def stop(self):
         self.stopping = True
 
-    def wait_wake(self) -> float:
-        """Block until the Dot hears the wake word (or the assistant is told to listen some other way). Returns a
-        nominal score, like Listener.wait_wake(). Mirrors a panel tap: the loop calls this, then record()."""
+    def wait_wake(self, timeout=None):
+        """Block until the Dot hears the wake word: 1.0, like Listener.wait_wake()'s score. -2.0 if the link went
+        down meanwhile; None if `timeout` seconds pass first (the loop looks at its settings and calls again)."""
+        end = time.time() + timeout if timeout else None
         while not self.stopping:
             if self._wake.wait(timeout=0.5):
                 self._wake.clear()
                 return 1.0
             if not self.connected.is_set():
-                return -2.0            # the link is down — let the loop fall back to the Surface mic
-        return -1.0
+                return -2.0
+            if end and time.time() >= end:
+                return None
+        return -2.0
 
     def mute(self, seconds: float):
         """Blank what the Dot hears for this long from now: Room is about to play its own chime on the Surface, and
@@ -118,7 +123,10 @@ class DotMic:
                     await client.write_event(Describe().event())
                     await client.write_event(RunSatellite().event())
                     self._client = client
+                    self.down_since = None
                     self.connected.set()
+                    if self.on_connect:
+                        self.on_connect()
                     log(f"dot: connected to {self.host}:{self.port} — the Dot is the ear")
                     backoff = 3
                     await self._pump(client)
@@ -130,6 +138,8 @@ class DotMic:
             finally:
                 self.connected.clear()
                 self._client = None
+                if self.down_since is None:
+                    self.down_since = time.time()
             if self.stopping:
                 break
             await asyncio.sleep(backoff)

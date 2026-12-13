@@ -23,6 +23,7 @@ from wyoming.info import Describe
 from wyoming.satellite import RunSatellite
 from wyoming.audio import AudioStart, AudioChunk
 from wyoming.wake import Detection
+from wyoming.ping import Ping, Pong
 
 RATE, FRAME = 16000, 1280      # 80 ms frames, to match listen.py
 
@@ -87,6 +88,8 @@ class DotMic:
                     log(f"dot: connected to {self.host}:{self.port} — the Dot is the ear")
                     backoff = 3
                     await self._pump(client)
+                    if not self.stopping:
+                        log(f"dot: the Dot closed the link; reconnecting in {backoff}s — Surface mic meanwhile")
             except Exception as e:
                 if not self.stopping:
                     log(f"dot: link down ({e!r}); retrying in {backoff}s — Surface mic meanwhile")
@@ -102,6 +105,9 @@ class DotMic:
             ev = await client.read_event()
             if ev is None:
                 return
+            if Ping.is_type(ev.type):
+                await client.write_event(Pong(text=Ping.from_event(ev).text).event())   # keepalive: the Dot drops us without it
+                continue
             if Detection.is_type(ev.type):
                 self._drain()                     # a new request: drop anything stale
                 self._buf = np.zeros(0, dtype=np.int16)

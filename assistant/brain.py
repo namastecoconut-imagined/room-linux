@@ -287,6 +287,10 @@ playing, or after changing music), "schedule" (calendar), "alarm" (set or asked 
 Home rules:
 - Room names get misheard most of all ("living rum", "leaving room", "the lounge" = Living Room): match any room-like \
 words to snapshot.rooms by how they sound, and just do it.
+- Lamp and preset names get misheard too ("plugger", "platter", "up later" = Uplighter; "entrance slide" = \
+Entrance light; "tripod lab" = Tripod lamp; "movie more" = Movie): match by how the words sound to the names in \
+snapshot.lights and snapshot.presets, and just do it. Only to a name that is there — never guess a lamp from a word \
+that sounds like none of them.
 - Use light ids from the home snapshot only. "the lights" / "lights" with no room means the room the panel is in ("here").
 - A room name means every light in it.
 - Relative requests use current state: "brighter" ≈ +25 points, "dimmer" ≈ −25, "a bit" ≈ ±10, clamp 1–100. \

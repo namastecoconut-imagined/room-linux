@@ -74,6 +74,7 @@ class Spotify(QObject):
         self.store = State("spotify")
         saved = self.store.read()
         # a newer token we were handed beats the one in config.json, as long as config hasn't changed since
+        self.market = str(cfg.get("market") or "IN")[:2].upper()      # where songs must be playable (play_search)
         self.refresh_token = saved.get("refreshToken") if saved.get("from") == cfg.get("refreshToken") else cfg.get("refreshToken", "")
         self.cfg_token = cfg.get("refreshToken", "")
         # (timing by time.monotonic(): the wall clock can jump hours at start-up on this Surface, which once left an
@@ -570,7 +571,10 @@ class Spotify(QObject):
         songs, a playlist or album plays from the start. done(name or None, why)."""
         from urllib.parse import quote
         kind = kind if kind in ("track", "artist", "album", "playlist") else "track"
-        tries = [f"/search?q={quote(query)}&type={kind}&limit=5&market=from_token", f"/search?q={quote(query)}&type={kind}&limit=5"]
+        # The country is named ("market" in the Spotify part of config.json; India unless set): since 13 Dec Spotify
+        # refuses market=from_token ("Insufficient client scope") and every search lost half a second to a refusal
+        # before the second try. Without any country, songs that can't be played here come back too.
+        tries = [f"/search?q={quote(query)}&type={kind}&limit=5&market={quote(self.market)}", f"/search?q={quote(query)}&type={kind}&limit=5"]
 
         def got(status, data):
             if status != 200:

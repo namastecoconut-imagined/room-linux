@@ -388,6 +388,7 @@ class Listener:
     MAX = 15.0
     PRE = 0.15              # audio kept from just before the request starts (not the "Alexa" before it)
     TAIL = 0.25             # the end of "Alexa" itself is still in the first moment: not the start of a request
+    WAIT = 1.0              # (on_wait) this long with nothing said: you're waiting to be told it's listening
 
     def __init__(self, mic: Mic, wake: Wake, vad: VAD):
         self.mic, self.wake, self.vad = mic, wake, vad
@@ -396,6 +397,10 @@ class Listener:
         self.tap = threading.Event()        # a tap on the panel: listen now, no wake word needed
         self.abort = threading.Event()      # stop listening to this request (a tap to cancel)
         self.leave = threading.Event()      # stop waiting for the wake word (the Dot is back: it's the ear again)
+        # set by the assistant for each request (the Echo Dot sends the wake word with the request, see __main__.turn):
+        self.tail = self.TAIL               # sound before this much of the stream is never the start of a request
+        self.whole_from = None              # send the stream from this second on, not just from where you started
+        self.on_wait = None                 # called once if nothing has been said WAIT s after `tail` (a chime)
         self.on_level = None                # called ~12 times a second with your voice's level (0…1) while recording
         self.floor = -50.0                  # the room's own hum (dB), followed as it goes: the level is your voice above it
 
@@ -459,6 +464,8 @@ class Listener:
         if self.on_level:
             self.on_level(0.0)
         frames, started, quiet, t0 = [], None, 0.0, time.time()
+        tail, whole, waited = (self.TAIL, None, True) if fresh else (self.tail, self.whole_from, self.on_wait is None)
+        onset += max(0.0, tail - self.TAIL)
         asked, said = set(), []             # this pause's Smart Turn checks; every check this request (for the log)
         job, pause = None, 0                # a Smart Turn check running beside the listening (and for which pause)
         while True:
@@ -473,7 +480,13 @@ class Listener:
             p = self.vad.prob(f)
             if self.on_level:
                 self.on_level(self.voice_level(f, p))
-            if (p >= 0.5 or (started is not None and p >= self.STILL_SPEECH)) and t > self.TAIL:
+            if not waited and started is None and t > tail + self.WAIT:
+                waited = True
+                try:
+                    self.on_wait()
+                except Exception:
+                    pass
+            if (p >= 0.5 or (started is not None and p >= self.STILL_SPEECH)) and t > tail:
                 if started is None:
                     started = max(0.0, t - FRAME / RATE - self.PRE)
                 quiet = 0.0
@@ -518,5 +531,5 @@ class Listener:
                     log(f"end of turn after {quiet:.2f} s of pause (Smart Turn: {' · '.join(said)})")
                 if self.on_level:
                     self.on_level(0.0)
-                a = np.concatenate(frames)[int(started * RATE):]
+                a = np.concatenate(frames)[int((started if whole is None else min(whole, started)) * RATE):]
                 return a, {"onset": round(started, 2), "spoke": round(t - quiet - started, 2), "took": round(time.time() - t0, 2)}

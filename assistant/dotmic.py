@@ -49,6 +49,7 @@ class DotMic:
         self._buf = np.zeros(0, dtype=np.int16)
         self._in_rate = RATE                   # the Dot's audio rate, from AudioStart (resampled if not 16 kHz)
         self._thread = None
+        self._skip = None                      # after a wake: dropping the Dot's own chime from its stream (see _chime)
         self._loop = None                      # the link thread's event loop (for pipeline_done from another thread)
         self._client = None                    # the live Wyoming client, while connected
 
@@ -137,6 +138,7 @@ class DotMic:
                 # then streams the request's audio. Treat either as "the Dot woke".
                 self._drain()                     # a new request: drop anything stale
                 self._buf = np.zeros(0, dtype=np.int16)
+                self._skip = {"n": 0, "onset": None}
                 if self.on_wake:
                     try:
                         self.on_wake()
@@ -160,10 +162,36 @@ class DotMic:
         while self._buf.size >= FRAME:
             frame = self._buf[:FRAME].copy()
             self._buf = self._buf[FRAME:]
+            if self._skip is not None and self._chime(frame):
+                continue
             try:
                 self.q.put_nowait(frame)
             except queue.Full:
                 pass
+
+    CHIME_LOUD, CHIME_BY, CHIME_LEN = -20.0, 1.5, 0.75
+
+    def _chime(self, frame) -> bool:
+        """True while this frame is still the Dot's own wake chime, which it sends down its mic stream: about 0.8 s
+        of silence, then a ~0.7 s tone at around -9 dBFS (measured 13 Dec, five recordings; speech is -22 to -30).
+        Left in, the listener took the chime for a 0.6 s request and Sarvam made a lamp name out of it. Dropped by
+        what's heard rather than by the clock: from the wake until 0.75 s after the loud burst starts. If no burst
+        comes in the first 1.5 s (the chime is off), nothing more is dropped."""
+        k = self._skip
+        t = k["n"] * FRAME / RATE
+        k["n"] += 1
+        if k["onset"] is None:
+            rms = float(np.sqrt(np.mean(frame.astype(np.float32) ** 2)))
+            if 20 * np.log10(max(rms, 1.0) / 32768) > self.CHIME_LOUD:
+                k["onset"] = t
+            elif t >= self.CHIME_BY:
+                self._skip = None
+                return False
+            return True
+        if t >= k["onset"] + self.CHIME_LEN:
+            self._skip = None
+            return False
+        return True
 
     def _drain(self):
         try:

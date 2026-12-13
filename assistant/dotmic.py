@@ -198,14 +198,15 @@ class DotMic:
         except Exception as e:
             log("dot: couldn't keep the recording:", repr(e))
 
-    CHIME_LOUD, CHIME_BY, CHIME_LEN = -20.0, 1.5, 0.75
+    CHIME_LOUD, CHIME_BY, CHIME_LEN = -15.0, 1.5, 0.75
 
     def _chime(self, frame) -> bool:
-        """True while this frame is still the Dot's own wake chime, which it sends down its mic stream: about 0.8 s
-        of silence, then a ~0.7 s tone at around -9 dBFS (measured 13 Dec, five recordings; speech is -22 to -30).
-        Left in, the listener took the chime for a 0.6 s request and Sarvam made a lamp name out of it. Dropped by
-        what's heard rather than by the clock: from the wake until 0.75 s after the loud burst starts. If no burst
-        comes in the first 1.5 s (the chime is off), nothing more is dropped."""
+        """True while this frame is held back or dropped as the Dot's own wake chime, which it sends down its mic
+        stream: about 0.8 s of silence, then a ~0.7 s tone peaking around -9 dBFS (measured 13 Dec, nine recordings;
+        the loudest speech frame was -20). Left in, the listener took the chime for a 0.6 s request and Sarvam made
+        a lamp name out of it. Frames are held from the wake; when the loud burst comes, everything up to 0.75 s
+        after it starts is dropped. If no burst comes in the first 1.5 s (the Dot's wake sound is off), the held
+        frames are all let through, so nothing said straight after "Alexa" is lost."""
         k = self._skip
         t = k["n"] * FRAME / RATE
         k["n"] += 1
@@ -213,10 +214,18 @@ class DotMic:
             rms = float(np.sqrt(np.mean(frame.astype(np.float32) ** 2)))
             if 20 * np.log10(max(rms, 1.0) / 32768) > self.CHIME_LOUD:
                 k["onset"] = t
-            elif t >= self.CHIME_BY:
+                k["held"] = []
+                return True
+            k.setdefault("held", []).append(frame)
+            if t >= self.CHIME_BY:
                 self._skip = None
+                for f in k["held"][:-1]:            # (the caller queues this last frame itself)
+                    try:
+                        self.q.put_nowait(f)
+                    except queue.Full:
+                        self._full += 1
                 if self.keep:
-                    log(f"dot: no chime in the first {self.CHIME_BY} s — nothing more cut")
+                    log(f"dot: no chime in the first {self.CHIME_BY} s — nothing cut")
                 return False
             return True
         if t >= k["onset"] + self.CHIME_LEN:

@@ -1,5 +1,5 @@
 {
-  "_about": "What each room's presets do to the lights. Copy to ~/.config/room/scenes.json and edit; Room reads it at start and never writes it. A lamp is named as in config.json (case doesn't matter); '*' stands for any lamp not named; a lamp left out of a preset is off. Values: on (false = off), level 1-100, kelvin 2200-6500, or rgb [r,g,b], or scene \"Cozy\" (a WiZ bulb's own Cozy setting). A lamp on an Alexa plug only follows on/off.",
+  "_about": "What each room's presets do to the lights (up to five a room). Copy to ~/.config/room/scenes.json and edit; Room reads it at start and never writes it. A lamp is named as in config.json (case doesn't matter); '*' stands for any lamp not named; a lamp left out of a preset is off. Values: on (false = off), level 1-100, kelvin 2200-6500, or rgb [r,g,b], or scene \"Cozy\" (a WiZ bulb's own Cozy setting). A lamp on an Alexa plug only follows on/off.",
   "rooms": {
     "Living Room": [
       {
@@ -80,6 +80,26 @@
           },
           "Entrance light": {
             "on": false
+          }
+        }
+      },
+      {
+        "name": "Bright",
+        "about": "Everything on, bulbs 100% warm",
+        "lamps": {
+          "Tripod lamp": {
+            "level": 100,
+            "kelvin": 2700
+          },
+          "Uplighter": {
+            "level": 100,
+            "kelvin": 2700
+          },
+          "Dining lamp": {
+            "on": true
+          },
+          "Entrance light": {
+            "on": true
           }
         }
       }

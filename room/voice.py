@@ -235,7 +235,8 @@ class VoiceLink(QObject):
                             parts.append(f"playing {name.lower()}" if name else f"couldn't play — {why}")
                             waiting[0] -= 1
                             fin()
-                        r.spotify.play_search(a["query"], a.get("search_type"), a.get("speaker"), rep)
+                        r.spotify.play_search(a["query"], a.get("search_type"), a.get("speaker"), rep,
+                                              title=a.get("title") or "", artist=a.get("artist") or "")
                 elif k == "timer" and a.get("seconds"):
                     th.start_timer(int(a["seconds"]), (a.get("label") or "").capitalize())
                     sec = int(a["seconds"]); parts.append(f"timer {sec // 60} min" if sec >= 60 else f"timer {sec} s")

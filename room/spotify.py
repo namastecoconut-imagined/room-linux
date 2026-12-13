@@ -566,32 +566,62 @@ class Spotify(QObject):
                 best, score = d, sc
         return best
 
-    def play_search(self, query: str, kind: str | None, speaker: str | None, done):
+    def play_search(self, query: str, kind: str | None, speaker: str | None, done, title: str = "", artist: str = ""):
         """Search Spotify and play the best match: a track plays with its album after it, an artist plays their top
-        songs, a playlist or album plays from the start. done(name or None, why)."""
+        songs, a playlist or album plays from the start. done(name or None, why).
+        A song asked for by title (and artist) is checked before it plays: what's heard is spelled by sound ("Blue"
+        for Fred again..'s "Bleu"), and Spotify's first answer to a title it doesn't have is some other song. So the
+        answers are read, and the one by that artist whose title sounds closest is played (pick_track); with an
+        artist named and nothing of theirs close, their own songs are searched too; still nothing: said, not played."""
         from urllib.parse import quote
         kind = kind if kind in ("track", "artist", "album", "playlist") else "track"
+        title, artist = (title or "").strip(), (artist or "").strip()
+        checked = kind == "track" and bool(title)
+        n = 10 if checked else 5
         # The country is named ("market" in the Spotify part of config.json; India unless set): since 13 Dec Spotify
         # refuses market=from_token ("Insufficient client scope") and every search lost half a second to a refusal
         # before the second try. Without any country, songs that can't be played here come back too.
-        tries = [f"/search?q={quote(query)}&type={kind}&limit=5&market={quote(self.market)}", f"/search?q={quote(query)}&type={kind}&limit=5"]
+        def urls(q, skip=0):
+            more = f"&offset={skip}" if skip else ""
+            return [f"/search?q={quote(q)}&type={kind}&limit={n}{more}&market={quote(self.market)}", f"/search?q={quote(q)}&type={kind}&limit={n}{more}"]
+        asks = [(query, 0)]
+        if checked and artist:
+            # (after the plain search: that artist's own songs, whatever they're called — their first thirty)
+            asks = [(f"{title} {artist}", 0)] + [(f'artist:"{artist}"', k) for k in (0, 10, 20)]
+        tries, seen = urls(*asks.pop(0)), []
+
+        def play(it):
+            self.play_uri(it.get("uri", ""), speaker=speaker)
+            done(it.get("name", ""), None)
 
         def got(status, data):
+            nonlocal tries
             if status != 200:
                 print(f"[room] spotify search {status}: {bytes(data or b'')[:200]!r}", flush=True)
                 if tries:                     # (once more without the market — some apps' searches refuse it)
-                    self._api("GET", tries.pop(), got); return
+                    self._api("GET", tries.pop(0), got); return
                 done(None, f"spotify search failed ({status})"); return
             try:
-                items = (json.loads(data).get(kind + "s") or {}).get("items") or []
-                it = next((i for i in items if i), None)
+                items = [i for i in ((json.loads(data).get(kind + "s") or {}).get("items") or []) if i]
             except Exception:
-                it = None
-            if not it:
-                done(None, "nothing found"); return
-            uri, name = it.get("uri", ""), it.get("name", "")
-            self.play_uri(uri, speaker=speaker)
-            done(name, None)
+                items = []
+            if not checked:
+                if items:
+                    play(items[0])
+                else:
+                    done(None, "nothing found")
+                return
+            seen.extend(items)
+            it, why = pick_track(seen, title, artist)
+            print(f"[room] spotify search: asked {title!r}" + (f" by {artist!r}" if artist else "") + f" · {len(seen)} answers · "
+                  + (f"playing {it.get('name')!r} by {', '.join(a.get('name', '') for a in it.get('artists') or [])} ({why})" if it else why), flush=True)
+            if it:
+                play(it)
+            elif asks:
+                tries = urls(*asks.pop(0))
+                self._api("GET", tries.pop(0), got)
+            else:
+                done(None, f"couldn't find {title}" + (f" by {artist}" if artist else ""))
         self._api("GET", tries.pop(0), got)
 
     def set_volume(self, pct: int):
@@ -602,6 +632,49 @@ class Spotify(QObject):
             if status not in (200, 202, 204):
                 print(f"[room] spotify volume {pct}: {status} {bytes(data or b'')[:160]!r}", flush=True)
         self._api("PUT", f"/me/player/volume?volume_percent={pct}", done)
+
+
+def _plain(t: str) -> str:
+    """A name as it sounds, near enough: lower case, no brackets ("(better with time)", "[Remix]"), no "feat. …",
+    letters and digits only."""
+    import re
+    t = re.sub(r"[\(\[].*?[\)\]]", " ", (t or "").lower())
+    t = re.sub(r"\b(feat|ft|featuring)\b.*", " ", t)
+    return re.sub(r"[^a-z0-9]+", "", t)
+
+
+def _alike(a: str, b: str) -> float:
+    """0–1: how alike two names sound, from their letters. "blue" and "bleu" 0.9 (same letters but for a swap, and the
+    same consonants in the same order); "blue" and "victorylap" 0.1."""
+    import difflib
+    import re
+    a, b = _plain(a), _plain(b)
+    if not a or not b:
+        return 0.0
+    if a == b:
+        return 1.0
+    r = difflib.SequenceMatcher(None, a, b).ratio()
+    bones = [x[:1] + re.sub(r"[aeiouy]", "", x[1:]) for x in (a, b)]
+    return min(0.95, r + 0.15) if bones[0] == bones[1] and len(bones[0]) >= 2 else r
+
+
+def pick_track(items: list, title: str, artist: str = ""):
+    """Which of Spotify's answers is the song asked for → (the track or None, why). With an artist named, only songs
+    of theirs (any of a song's artists, names alike 0.8 or more) count, and the title has to sound like the one asked
+    (0.6 or more): no such song, nothing — never another artist's song of the same name. With no artist, the first
+    answer whose title sounds like it; none: Spotify's own first answer, as before."""
+    best, score = None, 0.0
+    for it in items:
+        if artist and max((_alike(artist, a.get("name", "")) for a in it.get("artists") or []), default=0) < 0.8:
+            continue
+        t = _alike(title, it.get("name", ""))
+        if t > score:                         # (the earlier answer wins a tie: Spotify's own order)
+            best, score = it, t
+    if best and score >= 0.6:
+        return best, f"title alike {score:.2f}"
+    if artist:
+        return None, f"nothing by {artist} sounds like {title!r}"
+    return (items[0], "no title alike: Spotify's first answer") if items else (None, "nothing found")
 
 
 def colours(img: QImage):

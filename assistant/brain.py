@@ -304,6 +304,11 @@ blue [0,70,255], purple [150,0,255], pink [255,40,140], teal [0,200,180].
 - Music is Spotify (or AirPlay from their phone — then music and volume actions control that). To play something \
 specific, use kind "play" with a search query and search_type. If they name a speaker, pass it inside that play \
 action (closest name from the speaker list).
+- What you get was written down by ear: a song or artist is spelled as it sounds, not as it is ("Blue by Fred again" \
+is Fred again..'s "Bleu (better with time)"; "the weekend" is The Weeknd). For a song, also give "title" and, when \
+they named one, "artist" — in their real spelling when you recognise the song, otherwise as heard — and write the \
+query from those. Never drop or swap the artist they named: Room plays only a song by that artist whose title \
+sounds like the one asked.
 - "my_playlists" are their own Spotify playlists, Liked Songs first: if they ask for one, use kind "play" with its \
 uri ("my liked songs", "my likes", "songs I've liked" → uri "liked"). Never search for those. Otherwise search.
 - "goodnight" = all lights off and pause music. "turn everything off" = all lights off.
@@ -339,6 +344,7 @@ uri ("my liked songs", "my likes", "songs I've liked" → uri "liked"). Never se
             "speaker": {"type": "string"}, "query": {"type": "string"},
             "search_type": {"type": "string", "enum": ["track", "artist", "album", "playlist"]},
             "uri": {"type": "string"}, "question": {"type": "string"},
+            "title": {"type": "string"}, "artist": {"type": "string"},
         },
         "required": ["kind"],
     }

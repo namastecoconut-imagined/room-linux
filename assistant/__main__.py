@@ -59,6 +59,9 @@ class Assistant:
                 # the Dot's own setting "Wake word in the request" is on ("dot": {"wakeInRequest": false} if it isn't)
                 self.dot_wake_sent = dot.get("wakeInRequest", True) is not False
                 self.dot.on_wake = self._dot_ding
+                # where Room's chime lands in what the Dot sends: after its 0.8 s of silence and, when it sends the
+                # wake word too, the ~0.7 s of that (the chime is 0.22 s, plus the speaker's delay and the room)
+                self.dot.blank = (1.3, 2.0) if self.dot_wake_sent else (0.7, 1.4)
                 log(f"dot: {dot['host']}:{dot.get('port', 16700)} — the ear when reachable, Surface mic otherwise")
             except Exception as e:
                 log("dot: couldn't set up —", repr(e))
@@ -100,6 +103,7 @@ class Assistant:
         if not self.talking and not self.voice.busy:
             try:
                 self.voice.player.begin(); self.voice.player.feed(*chime()); self.voice.player.end()
+                self.dot.chimed()
             except Exception as e:
                 log("chime:", repr(e))
 

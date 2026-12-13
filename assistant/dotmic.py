@@ -37,8 +37,11 @@ class DotMic:
     """Drop-in for listen.Mic: `.q` of int16 frames, `.start()`, `.stop()`, `.hold`, `.tee`. Adds `.wait_wake()`
     (blocks until the Dot hears "Alexa") and `.connected` (an Event: set while the link is up)."""
 
-    def __init__(self, host, port=16700, on_wake=None):
+    def __init__(self, host, port=16700, on_wake=None, keep=False):
         self.host, self.port = host, int(port)
+        self.keep = bool(keep)                 # fault-finding ("dot": {"keep": true}): see save()
+        self._raw = bytearray()                # with keep: everything the Dot sent since the last wake, untouched
+        self._full = 0                         # frames lost because nothing was reading the queue
         self.on_wake = on_wake                 # called (from the link thread) the moment the Dot hears "Alexa"
         self.q: queue.Queue = queue.Queue(maxsize=200)
         self.hold = None                       # (compat with Mic; the Dot does its own echo cancelling)
@@ -139,6 +142,8 @@ class DotMic:
                 self._drain()                     # a new request: drop anything stale
                 self._buf = np.zeros(0, dtype=np.int16)
                 self._skip = {"n": 0, "onset": None}
+                self._raw = bytearray()
+                self._full = 0
                 if self.on_wake:
                     try:
                         self.on_wake()
@@ -153,6 +158,8 @@ class DotMic:
 
     # -- audio -> 80 ms int16 frames ----------------------------------------
     def _feed(self, pcm_bytes: bytes):
+        if self.keep and len(self._raw) < RATE * 2 * 20:
+            self._raw += pcm_bytes
         a = np.frombuffer(pcm_bytes, dtype=np.int16)
         if self._in_rate != RATE and a.size:
             # simple linear resample to 16 kHz (the Dot normally already sends 16 kHz, so this rarely runs)
@@ -167,7 +174,29 @@ class DotMic:
             try:
                 self.q.put_nowait(frame)
             except queue.Full:
-                pass
+                self._full += 1
+
+    def save(self, sent):
+        """With keep on: write what the Dot sent since the wake (raw) and what went to Sarvam (sent; None if nothing
+        was heard) to ~/.local/state/room/dot/, newest 24 files kept. For comparing a request that went wrong."""
+        if not self.keep:
+            return
+        try:
+            import glob, os, wave
+            d = os.path.expanduser("~/.local/state/room/dot"); os.makedirs(d, exist_ok=True)
+            stamp = time.strftime("%H%M%S")
+            for name, pcm in (("raw", bytes(self._raw)), ("sent", sent.astype("<i2").tobytes() if sent is not None else None)):
+                if pcm is None:
+                    continue
+                with wave.open(os.path.join(d, f"{stamp}-{name}.wav"), "wb") as w:
+                    w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE); w.writeframes(pcm)
+            for old in sorted(glob.glob(os.path.join(d, "*.wav")))[:-24]:
+                os.remove(old)
+            log(f"dot: kept {stamp} — {len(self._raw) / 2 / RATE:.1f} s from the Dot, "
+                + (f"{len(sent) / RATE:.1f} s sent to Sarvam" if sent is not None else "nothing sent")
+                + (f" · {self._full} frames lost (queue full)" if self._full else ""))
+        except Exception as e:
+            log("dot: couldn't keep the recording:", repr(e))
 
     CHIME_LOUD, CHIME_BY, CHIME_LEN = -20.0, 1.5, 0.75
 
@@ -186,10 +215,14 @@ class DotMic:
                 k["onset"] = t
             elif t >= self.CHIME_BY:
                 self._skip = None
+                if self.keep:
+                    log(f"dot: no chime in the first {self.CHIME_BY} s — nothing more cut")
                 return False
             return True
         if t >= k["onset"] + self.CHIME_LEN:
             self._skip = None
+            if self.keep:
+                log(f"dot: chime at {k['onset']:.2f} s — the first {t:.2f} s cut")
             return False
         return True
 

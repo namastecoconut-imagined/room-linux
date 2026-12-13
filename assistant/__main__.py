@@ -53,7 +53,7 @@ class Assistant:
         if dot and dot.get("host"):
             try:
                 from .dotmic import DotMic
-                self.dot = DotMic(dot["host"], dot.get("port", 16700))
+                self.dot = DotMic(dot["host"], dot.get("port", 16700), keep=dot.get("keep"))
                 log(f"dot: {dot['host']}:{dot.get('port', 16700)} — the ear when reachable, Surface mic otherwise")
             except Exception as e:
                 log("dot: couldn't set up —", repr(e))
@@ -204,6 +204,8 @@ class Assistant:
         t0 = time.time()
         onset = self.follow_wait if follow else Listener.ONSET
         audio, info = self.ears.record(onset=onset, fresh=follow)
+        if self.on_dot and self.dot is not None and not follow:
+            self.dot.save(audio)
         if self.cancelled:
             self.state(state="idle", stage="idle"); return False
         if audio is None:

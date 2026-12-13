@@ -48,6 +48,7 @@ from .wiz import SCENES, WizClient, norm_mac
 # in its place (kept in presets.json, per room); until then a preset is its default.
 PLAIN = [("Relax", "45%, warm", 45, 2200), ("Read", "90%, neutral", 90, 4000), ("Movie", "15%, warm", 15, 2200),
          ("Night", "5%, candle", 5, 2200)]
+LOW = 30                             # a whole room under this, or in a colour: its lamps on plugs are off (set_room)
 COZY_K = 2200                        # how the screen reads a bulb on WiZ's own "Cozy": the candle end of warmth
 PLUGS_OFF = ("Movie", "Night")       # a lamp on a plug can't be turned down: in these two it's off
 BEDROOM = [("Wind down", "Bedside lamps low, candle"), ("Read", "Left lamp bright, the rest low"),
@@ -132,6 +133,7 @@ class Lights(QObject):
         self.alexa.changed.connect(self.changed)
         self._saved = State("presets").read()          # the presets kept over (room → [{name, lamps}])
         self.scenes = read_scenes()                    # what each scene does, as written in scenes.json
+        self._rested = {}                              # room → the plugs a whole-room change switched off (_plugs_follow)
 
     def start(self):
         self.wiz.start()
@@ -227,19 +229,20 @@ class Lights(QObject):
 
     def apply_preset(self, room_name: str, name: str):
         for r in self._targets(room_name):
+            self._rested.pop(r.get("name", ""), None)          # (a preset says what each plug does: nothing to bring back)
             p = next((x for x in self.presets(r) if x["name"] == name), None)
             for mac, x in ((p or {}).get("lamps") or {}).items():
                 if not x[0]:
-                    self.set_lamps([mac], on=False)
+                    self._put(mac, on=False)
                 elif self._plug(self._by_id(mac)):
-                    self.set_lamps([mac], on=True)
+                    self._put(mac, on=True)
                 elif len(x) > 6 and x[6]:
                     self._put(mac, on=True, level=x[1], scene=x[6])
-                    self.changed.emit()
                 elif x[3] >= 0:
-                    self.set_lamps([mac], on=True, level=x[1], rgb=x[3:6])
+                    self._put(mac, on=True, level=x[1], rgb=x[3:6])
                 else:
-                    self.set_lamps([mac], on=True, level=x[1], kelvin=x[2] or 2700)
+                    self._put(mac, on=True, level=x[1], kelvin=x[2] or 2700)
+        self.changed.emit()
 
     def save_preset(self, room_name: str, name: str):
         """The room as it is now, kept as this preset."""
@@ -332,11 +335,28 @@ class Lights(QObject):
         return out
 
     def set_lamps(self, ids, on=None, level=None, kelvin=None, rgb=None) -> int:
-        n = 0
+        """These lamps (picked on the Room screen, or named by the assistant). When they take in every bulb of a room
+        and it's a level, a warmth or a colour, that is the whole room: its plugs follow the room's rule (set_room)."""
+        ids, n = [str(i) for i in ids], 0
+        whole = set()
+        if level is not None or kelvin is not None or rgb is not None:
+            have = {norm_mac(i) for i in ids} | set(ids)
+            for r in self.rooms:
+                mine = [(self._id(d), self._of(d)) for d in r.get("devices", []) if self._id(d)]
+                bulbs = [i for i, b in mine if b and not self._plug(b)]
+                if bulbs and all(i in have for i in bulbs):
+                    for i in bulbs:
+                        n += 1 if self._put(i, on=on, level=level, kelvin=kelvin, rgb=rgb) else 0
+                    n += self._plugs_follow(r, level=level, kelvin=kelvin, rgb=rgb, asked=have)
+                    whole |= {i for i, _ in mine}
         for mac in ids:
             b = self._by_id(mac)
-            if b and self._plug(b) and on is None and (level is not None or kelvin is not None or rgb is not None):
-                on = True                            # (a plug asked for a level by itself, or by voice: on)
+            if not b or (b.mac if not hasattr(b, "kind") else mac) in whole or mac in whole:
+                continue
+            if self._plug(b):
+                self._forget(mac)                    # (switched by hand or by name: no longer the room's to bring back)
+                if on is None and (level is not None or kelvin is not None):
+                    on = True                        # (a plug asked for a level by itself, or by voice: on)
             n += 1 if self._put(mac, on=on, level=level, kelvin=kelvin, rgb=rgb) else 0
         self.changed.emit()
         return n
@@ -344,8 +364,40 @@ class Lights(QObject):
     def toggle_lamp(self, mac: str):
         b = self._by_id(mac)
         if b:
+            if self._plug(b):
+                self._forget(mac)
             self._put(mac, on=not b.on)
             self.changed.emit()
+
+    def _forget(self, id_: str):
+        for s in self._rested.values():
+            s.discard(id_)
+
+    def _plugs_follow(self, room: dict, on=None, level=None, kelvin=None, rgb=None, asked=()) -> int:
+        """A whole room's lamps on plugs, after its bulbs were given a level, a warmth or a colour. A plug can't be
+        dim and can't be blue, so: under LOW %, or while the room is in a colour, the plugs that are on go off (and
+        are remembered); back at LOW or over in a white, those come on again. A plug that was off before stays off.
+        → how many plugs were switched."""
+        name = room.get("name", "")
+        every = [(self._id(d), self._of(d)) for d in room.get("devices", []) if self._id(d)]
+        plugs = [(i, b) for i, b in every if b and self._plug(b)]
+        bulbs = [b for i, b in every if b and not self._plug(b)]
+        if not plugs or not bulbs:
+            return 0
+        lit = [b for b in bulbs if b.on]
+        lv = level if level is not None else (round(sum(b.dimming for b in lit) / len(lit)) if lit else 100)
+        colour = rgb is not None or (kelvin is None and bool(lit) and all(b.rgb for b in lit))
+        rested, n = self._rested.setdefault(name, set()), 0
+        if colour or lv < LOW:
+            for i, b in plugs:
+                if b.on and b.reachable:
+                    rested.add(i); n += 1 if self._put(i, on=False) else 0
+        else:
+            for i, b in plugs:
+                if i in rested or on is True:        # (on: the room asked on outright — a wake-up fade, "lights on")
+                    n += 1 if self._put(i, on=True) else 0
+            rested.clear()
+        return n
 
     def counts(self):
         s = self.snapshot()
@@ -356,9 +408,15 @@ class Lights(QObject):
 
     def set_room(self, name, on=None, level=None, kelvin=None, rgb=None):
         for r in self._targets(name):
+            plain = level is None and kelvin is None and rgb is None
             for b in self._bulbs(r):
                 # the room's level, warmth or colour is its bulbs'; a lamp on a plug only follows on and off
-                self._put(b.mac, on=on, level=level, kelvin=kelvin, rgb=rgb)
+                if plain or not self._plug(b):
+                    self._put(b.mac, on=on, level=level, kelvin=kelvin, rgb=rgb)
+            if plain:
+                self._rested.pop(r.get("name", ""), None)      # (all on, or all off: said outright)
+            else:
+                self._plugs_follow(r, on=on, level=level, kelvin=kelvin, rgb=rgb)
         self.changed.emit()
 
     def toggle_room(self, name):

@@ -1,18 +1,18 @@
 {
-  "_about": "What each room's presets do to the lights. Copy to ~/.config/room/scenes.json and edit; Room reads it at start and never writes it. A lamp is named as in config.json (case doesn't matter); '*' stands for any lamp not named; a lamp left out of a preset is off. Values: on (false = off), level 1-100, kelvin 2200-6500 or rgb [r,g,b]. A lamp on an Alexa plug only follows on/off.",
+  "_about": "What each room's presets do to the lights. Copy to ~/.config/room/scenes.json and edit; Room reads it at start and never writes it. A lamp is named as in config.json (case doesn't matter); '*' stands for any lamp not named; a lamp left out of a preset is off. Values: on (false = off), level 1-100, kelvin 2200-6500, or rgb [r,g,b], or scene \"Cozy\" (a WiZ bulb's own Cozy setting). A lamp on an Alexa plug only follows on/off.",
   "rooms": {
     "Living Room": [
       {
         "name": "Relax",
-        "about": "Bulbs 30%, dining lamp on",
+        "about": "Bulbs cosy at 65%, dining lamp on",
         "lamps": {
           "Tripod lamp": {
-            "level": 30,
-            "kelvin": 2200
+            "level": 65,
+            "scene": "Cozy"
           },
           "Uplighter": {
-            "level": 30,
-            "kelvin": 2200
+            "level": 65,
+            "scene": "Cozy"
           },
           "Dining lamp": {
             "on": true
@@ -24,41 +24,36 @@
       },
       {
         "name": "Read",
-        "about": "Everything on, bulbs 100% warm",
+        "about": "Bulbs 50% warm, plugs off",
         "lamps": {
           "Tripod lamp": {
-            "level": 100,
+            "level": 50,
             "kelvin": 2700
           },
           "Uplighter": {
-            "level": 100,
+            "level": 50,
             "kelvin": 2700
           },
           "Dining lamp": {
-            "on": true
+            "on": false
           },
           "Entrance light": {
-            "on": true
+            "on": false
           }
         }
       },
       {
         "name": "Movie",
-        "about": "Bulbs violet 20%, plugs off",
+        "about": "Uplighter blue at 30%, the rest off",
         "lamps": {
           "Tripod lamp": {
-            "level": 20,
-            "rgb": [
-              164,
-              107,
-              255
-            ]
+            "on": false
           },
           "Uplighter": {
-            "level": 20,
+            "level": 30,
             "rgb": [
-              164,
-              107,
+              74,
+              141,
               255
             ]
           },
@@ -72,11 +67,10 @@
       },
       {
         "name": "Night",
-        "about": "Tripod 10% warm, dining lamp on",
+        "about": "Only the dining lamp",
         "lamps": {
           "Tripod lamp": {
-            "level": 10,
-            "kelvin": 2700
+            "on": false
           },
           "Uplighter": {
             "on": false

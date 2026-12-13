@@ -34,14 +34,14 @@ def _spec(x: dict) -> list:
     {"scene": "Cozy"} (one of WiZ's own settings, wiz.SCENES) adds its number as a seventh."""
     if not isinstance(x, dict) or x.get("on") is False:
         return [0, 0, 0, -1, 0, 0]
-    sc = SCENES.get(str(x.get("scene") or "").lower())
+    sc = WIZ_SCENES.get(str(x.get("scene") or "").lower())
     if sc:
         return [1, int(x.get("level", 100)), 0, -1, 0, 0, sc]
     rgb = x.get("rgb")
     if rgb and len(rgb) == 3:
         return [1, int(x.get("level", 100)), 0, int(rgb[0]), int(rgb[1]), int(rgb[2])]
     return [1, int(x.get("level", 100)), int(x.get("kelvin", 2700)), -1, 0, 0]
-from .wiz import SCENES, WizClient, norm_mac
+from .wiz import SCENES as WIZ_SCENES, WizClient, norm_mac
 
 # a room's four presets (from the tablet, 26 Nov): each sets every lamp its own way. A room with bedside lamps (the
 # bedroom) has its own; any other room the four plain ones. Hold one on the screen to keep the room as it is now

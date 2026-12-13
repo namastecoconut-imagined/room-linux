@@ -17,12 +17,10 @@ Item {
     // picked in it takes the controls below (brightness, warmth, colour) for itself alone
     readonly property bool mapped: rmap.has
     property int pick: 0
-    property bool cal: startScreen === "roomcal"   // the colour calibrator is up (checks: roomcal)
     property int shownPick: 0                      // (the name stays while it fades out)
     onPickChanged: if (pick > 0) shownPick = pick
     onNameChanged: { pick = startScreen.indexOf("roommap-") === 0 ? Number(startScreen.slice(8))
                           : startScreen.indexOf("roompick-") === 0 ? Number(startScreen.slice(9)) : 0     // (checks: roommap-<n>, roompick-<n>)
-                     cal = startScreen === "roomcal"
                      sel = startScreen === "roomsel" ? [0, 1] : [] }                                       // (checks: roomsel — two lamps picked)
     // (checks: roommapdemo — picks lamp 1, then 5, then the whole room again)
     Timer {
@@ -213,13 +211,6 @@ Item {
 
     // ---------------------------------------------------------------- colour
     Mono { x: 44; y: 702; text: "Colour"; color: Theme.w62 }
-    // each lamp's own colours, matched by eye (Calibrate.qml): a bulb's blue isn't another bulb's blue
-    Press {
-        x: 644 - width; y: 696; width: cl.implicitWidth; height: cl.implicitHeight + 6; pressScale: 0.94
-        reachTop: 14; reachBottom: 6; reachLeft: 30; reachRight: 30
-        onTapped: rv.cal = true
-        Mono { id: cl; text: "Match by eye ›"; color: Theme.w62 }
-    }
     Row {
         x: 44; y: 728; spacing: 14
         opacity: rv.selPlugsOnly ? 0.3 : 1
@@ -377,5 +368,4 @@ Item {
             }
         }
     }
-    Calibrate { id: calv; z: 50; r: rv.r; hexes: rv.cs; open: rv.cal; onDone: rv.cal = false; first: rv.lamp ? rv.lamp.id : rv.selLamps.length ? rv.selLamps[0].id : "" }
 }

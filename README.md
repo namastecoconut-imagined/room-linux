@@ -122,13 +122,8 @@ set the lights by mood (see `assistant/brain.py`), not through these presets.
 Every lamp is a row on the right: its name, what it is (a bulb and its level, or a smart plug — on or off, nothing
 else), a bulb's line to drag, and a switch on every row. Tap names to pick lamps — one, several, "Pick all" — and the
 controls on the left act on those; with none picked, on the whole room. Brightness is a line; warmth is a line from
-candle to daylight (dim while a colour is on); the colour dots are the seven the bulbs are tuned for ("Match by eye"
-tunes a lamp whose colour looks off). Presets at the bottom are the room's four from scenes.json.
-
-A bulb that can't do colour temperature (the tripod lamp: a kelvin only dims it, 2200 K goes dark) gets its warm
-whites as a colour instead: a `"Warm": [hue, strength]` entry for that lamp in `~/.local/state/room/colours.json`,
-set by eye (hue 10, strength 0.7 there). Candle and warm go as that colour, neutral and daylight as kelvin; the screen
-still reads the lamp as warm.
+candle to daylight (dim while a colour is on); the colour dots are the seven the bulbs are tuned for. Presets at the
+bottom are the room's four from scenes.json.
 
 ## Burn-in care
 

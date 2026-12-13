@@ -30,20 +30,25 @@ def read_scenes() -> dict:
 
 
 def _spec(x: dict) -> list:
-    """{"on", "level", "kelvin", "rgb"} → [on, level, kelvin, r, g, b] (r < 0: no colour), the presets' shape."""
+    """{"on", "level", "kelvin", "rgb"} → [on, level, kelvin, r, g, b] (r < 0: no colour), the presets' shape.
+    {"scene": "Cozy"} (one of WiZ's own settings, wiz.SCENES) adds its number as a seventh."""
     if not isinstance(x, dict) or x.get("on") is False:
         return [0, 0, 0, -1, 0, 0]
+    sc = SCENES.get(str(x.get("scene") or "").lower())
+    if sc:
+        return [1, int(x.get("level", 100)), 0, -1, 0, 0, sc]
     rgb = x.get("rgb")
     if rgb and len(rgb) == 3:
         return [1, int(x.get("level", 100)), 0, int(rgb[0]), int(rgb[1]), int(rgb[2])]
     return [1, int(x.get("level", 100)), int(x.get("kelvin", 2700)), -1, 0, 0]
-from .wiz import WizClient, norm_mac
+from .wiz import SCENES, WizClient, norm_mac
 
 # a room's four presets (from the tablet, 26 Nov): each sets every lamp its own way. A room with bedside lamps (the
 # bedroom) has its own; any other room the four plain ones. Hold one on the screen to keep the room as it is now
 # in its place (kept in presets.json, per room); until then a preset is its default.
 PLAIN = [("Relax", "45%, warm", 45, 2200), ("Read", "90%, neutral", 90, 4000), ("Movie", "15%, warm", 15, 2200),
          ("Night", "5%, candle", 5, 2200)]
+COZY_K = 2200                        # how the screen reads a bulb on WiZ's own "Cozy": the candle end of warmth
 PLUGS_OFF = ("Movie", "Night")       # a lamp on a plug can't be turned down: in these two it's off
 BEDROOM = [("Wind down", "Bedside lamps low, candle"), ("Read", "Left lamp bright, the rest low"),
            ("Movie", "Bench lamp violet, the rest off"), ("Wake up", "Every lamp, daylight")]
@@ -134,7 +139,7 @@ class Lights(QObject):
 
     @staticmethod
     def _temp(b):
-        return b.temp if b else None
+        return (b.temp or (COZY_K if getattr(b, "scene", 0) else None)) if b else None
 
     # ---------------------------------------------------------------- a lamp, whichever kind
     @staticmethod
@@ -162,7 +167,7 @@ class Lights(QObject):
             return None
         return list(b.rgb) if hasattr(b, "kind") else screen_of(list(b.rgb))
 
-    def _put(self, id_: str, on=None, level=None, kelvin=None, rgb=None) -> bool:
+    def _put(self, id_: str, on=None, level=None, kelvin=None, rgb=None, scene=None) -> bool:
         b = self._by_id(id_)
         if not b:
             return False
@@ -174,7 +179,7 @@ class Lights(QObject):
             else:
                 self.alexa.set(id_, on=on, dimming=level, kelvin=kelvin, rgb=rgb)
         else:
-            self.wiz.set(b.mac, on=on, dimming=level, kelvin=kelvin, rgb=bulb_of(rgb))
+            self.wiz.set(b.mac, on=on, dimming=level, kelvin=kelvin, rgb=bulb_of(rgb), scene=scene)
         return True
 
     # ---------------------------------------------------------------- presets
@@ -228,6 +233,9 @@ class Lights(QObject):
                     self.set_lamps([mac], on=False)
                 elif self._plug(self._by_id(mac)):
                     self.set_lamps([mac], on=True)
+                elif len(x) > 6 and x[6]:
+                    self._put(mac, on=True, level=x[1], scene=x[6])
+                    self.changed.emit()
                 elif x[3] >= 0:
                     self.set_lamps([mac], on=True, level=x[1], rgb=x[3:6])
                 else:
@@ -242,6 +250,8 @@ class Lights(QObject):
                 c = self._shown(b)
                 lamps[b.mac] = [1 if (b.reachable and b.on) else 0, b.dimming, 0 if c else (b.temp or 2700),
                                 c[0] if c else -1, c[1] if c else 0, c[2] if c else 0]
+                if getattr(b, "scene", 0):
+                    lamps[b.mac] = [lamps[b.mac][0], b.dimming, 0, -1, 0, 0, b.scene]
             mine = [p for p in (all_.get(r.get("name", "")) or []) if p.get("name") != name]
             all_[r.get("name", "")] = mine + [{"name": name, "lamps": lamps}]
         State("presets").write(all_)
@@ -272,6 +282,8 @@ class Lights(QObject):
                 sub = "Off"
             elif rgb and not k:
                 sub = colour_name(rgb)
+            elif dim and all(getattr(b, "scene", 0) for b in dim):
+                sub = "Cozy"
             else:
                 sub = f"{k_name(k or 2700)} · {k or 2700}K"
             out.append({

@@ -67,10 +67,15 @@ class Duck:
                 if want == "up":
                     self.on = False
                 if want == "cover" and getattr(self, "on", False):
+                    # new streams go down; and one that has come back up goes down again — when Spotify starts on
+                    # the Surface, Room puts it "to full" a second later, which undid this (14 Dec, in the log:
+                    # "Spotify here was at 14 % — to full": the 14 % was this turning it down)
+                    by_app = {app: v for app, v in self.saved.values()}
                     for sid, app, v in self._streams():
-                        if sid not in self.saved:
-                            self.saved[sid] = (app, v)
-                            subprocess.run(["wpctl", "set-volume", str(sid), f"{v * LEVEL:.3f}"], timeout=2,
+                        base = self.saved[sid][1] if sid in self.saved else by_app.get(app, v)
+                        self.saved.setdefault(sid, (app, base))
+                        if v > base * LEVEL + 0.02:
+                            subprocess.run(["wpctl", "set-volume", str(sid), f"{base * LEVEL:.3f}"], timeout=2,
                                            stderr=subprocess.DEVNULL)
                 if want == "down" and self.sink_was is None:
                     self.target = self._target()

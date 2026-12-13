@@ -119,7 +119,8 @@ class DotMic:
         backoff = 3
         while not self.stopping:
             try:
-                async with AsyncTcpClient(self.host, self.port) as client:
+                async with AsyncTcpClient(self.host, self.port, connect_timeout=5) as client:
+                    self._keepalive(client)
                     await client.write_event(Describe().event())
                     await client.write_event(RunSatellite().event())
                     self._client = client
@@ -144,6 +145,22 @@ class DotMic:
                 break
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 10)      # (was up to 60 s: unplugged for a minute, the Dot then sat red for most of another)
+
+    @staticmethod
+    def _keepalive(client):
+        """Have the system notice a Dot that just vanished (unplugged, off the Wi-Fi): it says nothing as it goes,
+        so the link looked up for ever and the Surface's mic never took over (13 Dec). Asked after 5 s of quiet,
+        then every 3 s; three unanswered and the link is closed — about 15 s."""
+        import socket
+        try:
+            sock = client._writer.get_extra_info("socket")
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 5)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 3)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT, 15000)
+        except Exception as e:
+            log("dot: couldn't set the link to notice a vanished Dot —", repr(e))
 
     async def _pump(self, client):
         while not self.stopping:

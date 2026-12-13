@@ -42,6 +42,7 @@ class DotMic:
         self.keep = bool(keep)                 # fault-finding ("dot": {"keep": true}): see save()
         self._raw = bytearray()                # with keep: everything the Dot sent since the last wake, untouched
         self._full = 0                         # frames lost because nothing was reading the queue
+        self._mute_until = 0.0                 # see mute()
         self.on_wake = on_wake                 # called (from the link thread) the moment the Dot hears "Alexa"
         self.q: queue.Queue = queue.Queue(maxsize=200)
         self.hold = None                       # (compat with Mic; the Dot does its own echo cancelling)
@@ -74,6 +75,12 @@ class DotMic:
             if not self.connected.is_set():
                 return -2.0            # the link is down — let the loop fall back to the Surface mic
         return -1.0
+
+    def mute(self, seconds: float):
+        """Blank what the Dot hears for this long from now: Room is about to play its own chime on the Surface, and
+        the Dot can't tell that apart from the room (its own chime, left in, was taken for a request — 13 Dec).
+        The sound is replaced with silence rather than dropped, so the timing of what follows is unchanged."""
+        self._mute_until = time.time() + seconds
 
     def pipeline_done(self):
         """Tell the Dot the request is handled, so it stops streaming and its ring goes off and the next "Alexa"
@@ -161,6 +168,8 @@ class DotMic:
         if self.keep and len(self._raw) < RATE * 2 * 20:
             self._raw += pcm_bytes
         a = np.frombuffer(pcm_bytes, dtype=np.int16)
+        if time.time() < self._mute_until:
+            a = np.zeros_like(a)
         if self._in_rate != RATE and a.size:
             # simple linear resample to 16 kHz (the Dot normally already sends 16 kHz, so this rarely runs)
             n = max(1, int(round(a.size * RATE / self._in_rate)))

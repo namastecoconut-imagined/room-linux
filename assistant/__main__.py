@@ -199,7 +199,9 @@ class Assistant:
         if self.brain:
             self.brain.warm()
         self.state(state="listening", stage="follow" if follow else "wake", heard="", reply="", line="", card="")
-        if not follow and not self.on_dot:        # on the Dot its own chime is the "listening" cue — don't double it
+        if not follow:
+            if self.on_dot and self.dot is not None:
+                self.dot.mute(0.6)                # the Dot would hear Room's chime (0.22 s) as the start of a request
             self.voice.player.begin(); self.voice.player.feed(*chime()); self.voice.player.end()
         t0 = time.time()
         onset = self.follow_wait if follow else Listener.ONSET

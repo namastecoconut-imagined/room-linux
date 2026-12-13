@@ -143,7 +143,7 @@ class DotMic:
             if self.stopping:
                 break
             await asyncio.sleep(backoff)
-            backoff = min(backoff * 2, 60)
+            backoff = min(backoff * 2, 10)      # (was up to 60 s: unplugged for a minute, the Dot then sat red for most of another)
 
     async def _pump(self, client):
         while not self.stopping:

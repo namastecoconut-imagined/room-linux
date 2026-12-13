@@ -149,6 +149,7 @@ class Assistant:
         self.surface_mic.start()
         if self.dot:
             self.dot.start()
+            self.dot.connected.wait(timeout=8.0)     # let the Dot's link come up before the first wake, or the Surface mic grabs it
         log("ready — say \"Alexa\"")
         while True:
             if self.dot is not None and self.dot.connected.is_set():

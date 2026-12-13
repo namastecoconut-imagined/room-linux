@@ -154,6 +154,9 @@ class VoiceLink(QObject):
         snap["my_playlists"] = [{"name": "Liked Songs", "uri": "liked"}] + \
             [{"name": p["name"], "uri": p["uri"]} for p in (sp.get("playlists") or [])][:40]
         snap["calendar"] = [f"{e['title']} — {e['when']}{(' ' + e['extra']) if e.get('extra') else ''}" for e in r.events[:5]]
+        # each room's own presets (the panel's buttons): asked for by name, the assistant uses the preset itself
+        snap["presets"] = [{"room": x.get("name", ""), "name": q["name"], "does": q["about"]}
+                           for x in r.lights.rooms for q in r.lights.presets(x)]
         return snap
 
     # ---------------------------------------------------------------- doing what Claude decided
@@ -183,6 +186,19 @@ class VoiceLink(QObject):
                         n = r.lights.set_lamps(ids, on=True, level=None if plain else a.get("brightness"),
                                                kelvin=a.get("kelvin"), rgb=a.get("rgb"))
                     parts.append(f"{n} light{'s' if n != 1 else ''}" if n else "couldn't reach those lights")
+                elif k == "preset":
+                    want = (a.get("preset") or "").strip().lower()
+                    rooms = [x for x in r.lights.rooms if (x.get("name") or "").lower() == (a.get("room") or "").strip().lower()] \
+                        or [x for x in r.lights.rooms if x.get("name") == r.lights.here] or r.lights.rooms[:1]
+                    hit = next(((x.get("name", ""), q["name"]) for x in rooms for q in r.lights.presets(x)
+                                if q["name"].lower() == want), None)
+                    if hit:
+                        r.lights.apply_preset(*hit)
+                        if hit[0] not in self.st["lit"]:
+                            self.st["lit"].append(hit[0])
+                        parts.append(f"{hit[1]} preset")
+                    else:
+                        parts.append("no such preset")
                 elif k == "music":
                     c = a.get("command")
                     src = r.airplay if r.airplay.showing else r.spotify

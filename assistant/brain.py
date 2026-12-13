@@ -291,8 +291,12 @@ words to snapshot.rooms by how they sound, and just do it.
 - A room name means every light in it.
 - Relative requests use current state: "brighter" ≈ +25 points, "dimmer" ≈ −25, "a bit" ≈ ±10, clamp 1–100. \
 "warmer" ≈ −800 K, "cooler" ≈ +800 K, clamp 2200–6500.
-- Moods: cosy/relax ≈ 2400 K at 35 %, reading/focus ≈ 4200 K at 90 %, movie ≈ 20 %, night light ≈ 5 % at 2200 K, \
-"too bright in here" = dim the lit lights.
+- snapshot.presets are the room's own presets, the ones on the panel's buttons, each with what it does. When they \
+ask for one by its name or plainly mean it ("movie mode", "set it to relax", "reading lights", "night mode", "make it \
+bright"), use ONE action of kind "preset" with its exact name and its room, and no lights action: the preset sets \
+every lamp its own way (some off, some a colour), which you must not rebuild from lights yourself.
+- Moods, only when no preset fits: cosy/relax ≈ 2400 K at 35 %, reading/focus ≈ 4200 K at 90 %, movie ≈ 20 %, \
+night light ≈ 5 % at 2200 K, "too bright in here" = dim the lit lights.
 - Colour names → rgb, e.g. red [255,0,0], orange [255,110,0], warm yellow [255,190,60], green [0,255,60], \
 blue [0,70,255], purple [150,0,255], pink [255,40,140], teal [0,200,180].
 - Change only what they asked for: "warm" / "cooler" = kelvin only, "dim" / "50 percent" = brightness only. Moods set both.
@@ -312,7 +316,7 @@ uri ("my liked songs", "my likes", "songs I've liked" → uri "liked"). Never se
     ACTION = {
         "type": "object",
         "properties": {
-            "kind": {"type": "string", "enum": ["lights", "music", "volume", "speaker", "play", "timer", "cancel_timer",
+            "kind": {"type": "string", "enum": ["lights", "preset", "music", "volume", "speaker", "play", "timer", "cancel_timer",
                                                 "set_alarm", "alarm_off", "delete_alarm", "sleep_timer", "remember",
                                                 "forget", "computer", "look_up", "set_reminder", "cancel_reminder",
                                                 "reminder_done", "list_add", "list_got", "list_remove", "list_clear"]},
@@ -324,6 +328,7 @@ uri ("my liked songs", "my likes", "songs I've liked" → uri "liked"). Never se
             "seconds": {"type": "integer", "minimum": 1},
             "label": {"type": "string"},
             "light_ids": {"type": "array", "items": {"type": "string"}},
+            "preset": {"type": "string"}, "room": {"type": "string"},
             "on": {"type": "boolean"},
             "brightness": {"type": "integer", "minimum": 1, "maximum": 100},
             "kelvin": {"type": "integer", "minimum": 2200, "maximum": 6500},

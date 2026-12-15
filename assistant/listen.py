@@ -291,14 +291,27 @@ class VAD:
 
 
 # ---------------------------------------------------------------- the words
-_HTTP = None
+_HTTP, _HTTP_AT = None, 0.0
+STALE = 40.0        # a connection to Sarvam that has sat this long is not used again (_http)
 
 
-def _http():
-    global _HTTP
+def _http(new=False):
+    """The kept connection to Sarvam — unless it has sat idle (or new is asked): then a new one. A connection left
+    open for hours is dead without either end saying so; the first request after a quiet night went into it and
+    waited out the whole 15 s ("can't reach the internet", 5 times in 2 days: 15 Dec). Claude's connections already
+    had this rule (brain._Pool, 50 s)."""
+    global _HTTP, _HTTP_AT
+    now = time.time()
+    if _HTTP is not None and (new or now - _HTTP_AT > STALE):
+        try:
+            _HTTP.close()
+        except Exception:
+            pass
+        _HTTP = None
     if _HTTP is None:
         import requests
         _HTTP = requests.Session()
+    _HTTP_AT = now
     return _HTTP
 
 
@@ -342,14 +355,30 @@ def treble(pcm: np.ndarray, db: float = TREBLE) -> np.ndarray:
     return (y / peak * 0.9 * 32767).astype(np.int16) if peak > 0 else pcm
 
 
+class NoAnswer(Exception):
+    """Sarvam was reached (or should have been) and didn't answer in time, twice."""
+
+
 def _ask(data: bytes, key: str, model: str, keyterms) -> str:
+    import requests
     form = {"model": model, "language_code": "en-IN"}
     if model.startswith("saaras"):
         form["mode"] = "transcribe"
         if keyterms:                               # words to expect: the rooms and lamps, "Alexa" (v4 only, ≤ 50)
             form["keyterms"] = json.dumps(list(keyterms)[:50])
-    r = _http().post("https://api.sarvam.ai/speech-to-text", headers={"api-subscription-key": key},
-                     files={"file": ("request.wav", data, "audio/wav")}, data=form, timeout=15)
+    # Sarvam answers in about a quarter of a second. No answer in 6 s: once more, on a new connection, before giving
+    # up (it used to wait 15 s on the one connection and then give up).
+    for n, wait in enumerate(((4, 6), (4, 9))):
+        try:
+            r = _http(new=n > 0).post("https://api.sarvam.ai/speech-to-text", headers={"api-subscription-key": key},
+                                      files={"file": ("request.wav", data, "audio/wav")}, data=form, timeout=wait)
+            break
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+            log(f"words: Sarvam didn't answer ({type(e).__name__}) — " + ("once more, on a new connection" if n == 0 else "twice"))
+            if n:
+                if isinstance(e, requests.exceptions.Timeout):
+                    raise NoAnswer(str(e)) from e
+                raise
     if r.status_code != 200:
         raise RuntimeError(f"Sarvam {r.status_code}: {r.text[:160]}")
     return (r.json().get("transcript") or "").strip()

@@ -25,6 +25,7 @@ VOICES = os.path.expanduser("~/.local/share/room/voices")
 CACHE = os.path.expanduser("~/.local/state/room/voice")
 THREADS = 2                     # leaves the other cores to the panel, the cats and the speaker
 COMMON = ["Done.", "Okay.", "Sure.", "Sorry, I didn't catch that.", "Sorry, I can't reach the internet right now.",
+          "Sorry, the speech service didn't answer. Try again.",
           "Let me check.", "On it.", "Lights off.", "Lights on.", "Goodnight.",
           "Sorry, I couldn't reach my brain just now — try again in a moment."]
 KEEP = 60                       # lines up to this long are kept once made

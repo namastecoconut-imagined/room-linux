@@ -20,7 +20,7 @@ import numpy as np
 from .brain import Brain, Computer
 from .duck import Duck
 from .link import Link
-from .listen import TREBLE, VAD, Listener, Mic, Wake, log, sarvam, warm
+from .listen import TREBLE, VAD, Listener, Mic, NoAnswer, Wake, log, sarvam, warm
 from .tts import Voice
 
 WAKE_WORDS = re.compile(r"^\s*(?:(?:hey|ok|okay)\s+)?(?:alexa|alexis|alexia|alex|lexa)\b[\s,.!?]*", re.I)
@@ -298,8 +298,10 @@ class Assistant:
         try:
             text = sarvam(audio, self.sarvam_key, terms, treble) if self.sarvam_key else ""
         except Exception as e:
-            log("words:", e)
-            self.answer("Sorry, I can't reach the internet right now.")
+            log("words:", repr(e))
+            # said as it is: the internet is one thing, Sarvam not answering (or turning the request down) another
+            self.answer("Sorry, the speech service didn't answer. Try again." if isinstance(e, (NoAnswer, RuntimeError))
+                        else "Sorry, I can't reach the internet right now.")
             return False
         text = WAKE_WORDS.sub("", text).strip()
         if about == "reminder" and text and not re.search(r"\bremind", text, re.I):

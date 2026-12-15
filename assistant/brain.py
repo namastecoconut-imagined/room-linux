@@ -299,6 +299,9 @@ that sounds like none of them.
 ask for one by its name or plainly mean it ("movie mode", "set it to relax", "reading lights", "night mode", "make it \
 bright"), use ONE action of kind "preset" with its exact name and its room, and no lights action: the preset sets \
 every lamp its own way (some off, some a colour), which you must not rebuild from lights yourself.
+- A request that is only a word or two sounding like a preset's name IS that preset, misheard: "Knightfall", \
+"night more", "right mode" = Night; "bride", "right" = Bright; "reed" = Read; "movie more" = Movie. Use the preset; \
+don't ask what they meant.
 - Moods, only when no preset fits: cosy/relax ≈ 2400 K at 35 %, reading/focus ≈ 4200 K at 90 %, movie ≈ 20 %, \
 night light ≈ 5 % at 2200 K, "too bright in here" = dim the lit lights.
 - Colour names → rgb, e.g. red [255,0,0], orange [255,110,0], warm yellow [255,190,60], green [0,255,60], \

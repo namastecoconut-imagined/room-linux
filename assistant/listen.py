@@ -399,6 +399,10 @@ class Listener:
     """wait_wake() blocks until "Alexa"; record() then returns your request's audio (or None if you said nothing).
     on_wake / on_done are called as it goes (music down / back up, the screen, a chime)."""
     ONSET = 5.0             # after "Alexa": how long it waits for you to start
+    CUE_AFTER = 0.35        # the chime for someone waiting: this long after the wake word with nothing said (record)
+    CUE_MUTE = 0.64         # …and this much of the mic after it is the chime itself (0.22 s, the speaker's quarter
+                            # second, the room): silenced, and not speech
+    cue = None              # what plays it (the assistant sets it per request)
     END_QUIET = 1.4         # once you've started: this much silence and you've finished (1.0 cut people off when they
                             # paused mid-sentence — "set a timer for… ten minutes"; "assistant": {"endQuiet": …})
     STILL_SPEECH = 0.35     # once you've started, a frame this likely to be speech still counts as you talking (Silero's
@@ -493,6 +497,11 @@ class Listener:
         frames, started, quiet, t0 = [], None, 0.0, time.time()
         tail, whole = (self.TAIL, None) if fresh else (self.tail, self.whole_from)
         onset += max(0.0, tail - self.TAIL)
+        # the chime only for someone who waits for it (cue, set by the assistant for a request the Dot began): said in
+        # one breath — "Alexa, turn on the lights" — there is speech straight after the wake word and no chime comes;
+        # nothing by CUE_AFTER and it plays, and what the mic hears of it (CUE_MUTE) is silenced and isn't speech
+        cue_at = (tail + self.CUE_AFTER) if (self.cue and not fresh) else None
+        mute_to = 0.0
         asked, said = set(), []             # this pause's Smart Turn checks; every check this request (for the log)
         job, pause = None, 0                # a Smart Turn check running beside the listening (and for which pause)
         while True:
@@ -504,6 +513,17 @@ class Listener:
                 continue
             frames.append(f)
             t = len(frames) * FRAME / RATE
+            if cue_at is not None and t >= cue_at:
+                if started is None:
+                    try:
+                        self.cue()
+                    except Exception as e:
+                        log("chime:", repr(e))
+                    mute_to = t + self.CUE_MUTE
+                    onset += self.CUE_MUTE
+                cue_at = None
+            elif t <= mute_to:
+                f = frames[-1] = np.zeros_like(f)
             p = self.vad.prob(f)
             if self.on_level:
                 self.on_level(self.voice_level(f, p))

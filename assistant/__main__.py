@@ -51,7 +51,7 @@ class Assistant:
         self.on_dot = False
         self.dot = None
         self.dot_wake_sent = False
-        self.dot_chimes = False
+        self.dot_chime = "surface"
         self.dot_voice = None
         self._dot_spoke = False            # this turn's answer went to the Dot's speaker (its request is over then)
         dot = a.get("dot")
@@ -70,11 +70,17 @@ class Assistant:
                 #   maximum brightness", "Weather like"; a short one ("pause") is gone whole (15 Dec, from the log).
                 # "dot": the Dot plays its own wake sound (its settings: Wake sound on, Wake sound removal on) — it
                 #   takes its own speaker out of what its mics hear. Room plays nothing and silences nothing.
-                self.dot_chimes = str(dot.get("chime", "surface")).lower() == "dot"
-                if not self.dot_chimes:
+                # "pause": Room's chime on the Surface, only for someone who waits for it. Nothing said in the third
+                #   of a second after "Alexa" and it plays (Listener.cue; what the mic hears of it is silenced); said
+                #   in one breath, no chime, nothing silenced. (15 Dec: the Dot's own wake sound, tried first, came
+                #   through its mics at full strength and nothing said after it did.)
+                self.dot_chime = str(dot.get("chime", "surface")).lower()
+                if self.dot_chime not in ("dot", "pause"):
+                    self.dot_chime = "surface"
                     self.dot.on_wake = self._dot_ding
                     self.dot.blank = (1.3, 2.0) if self.dot_wake_sent else (0.7, 1.4)
-                log("dot: the chime is " + ("the Dot's own" if self.dot_chimes else "Room's, on the Surface"))
+                log("dot: the chime is " + {"dot": "the Dot's own", "pause": "Room's, when you wait for it",
+                                            "surface": "Room's, at every \"Alexa\""}[self.dot_chime])
                 # Room's answers on the Dot's own speaker ("dot": {"speak": true}): the Dot takes its own speaker out
                 # of what its mics hear, and stops it by itself at "Alexa". The Surface's speakers when it can't.
                 if dot.get("speak"):
@@ -127,6 +133,11 @@ class Assistant:
             return None
         self._dot_spoke = True
         return v
+
+    def _cue(self):
+        """The chime for someone who said "Alexa" and waited (Listener.cue)."""
+        if not self.voice.busy:
+            self.voice.player.begin(); self.voice.player.feed(*chime()); self.voice.player.end()
 
     def _dot_ding(self):
         """The chime, the instant the Dot hears "Alexa" (called from the Dot's link, before anything else is set up:
@@ -295,16 +306,18 @@ class Assistant:
         fresh_dot = self.on_dot and self.dot is not None and not follow and getattr(self, "_dot_woke", False)
         self._dot_woke = False
         self._dot_spoke = False
+        self.ears.cue = None
         if fresh_dot:
             # A request the Dot began: its sound goes to Sarvam whole and untouched (from 0.5 s: the Dot puts 0.8 s
             # of silence first). Room's chime has already played, at the wake itself (_dot_ding), so it falls in
             # the first moments of the stream: with the Dot's "Wake word in the request" on that is the silence,
             # "Alexa", then the chime, and nothing in the first 2 s starts or ends a request (without it, 1.2 s) —
             # or "Alexa", a breath, then the request ended on the breath, and the chime counted as speech (14 Dec).
-            if self.dot_chimes:
-                # only the wake word itself is passed over (it ends about 1.5 s in: 0.8 s of silence, then "Alexa");
-                # what you say straight after it is the request
-                self.ears.tail = 1.5 if self.dot_wake_sent else Listener.TAIL
+            if self.dot_chime != "surface":
+                # only the wake word itself is passed over: the Dot's log has it sent from 0.59–0.82 s before its
+                # end, after 0.8 s of silence, so it ends 1.4–1.6 s in. What you say straight after it is the request
+                self.ears.tail = 1.7 if self.dot_wake_sent else 0.9
+                self.ears.cue = self._cue if self.dot_chime == "pause" else None
             else:
                 self.ears.tail = 2.0 if self.dot_wake_sent else 1.2
             self.ears.whole_from = 0.5

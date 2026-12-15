@@ -232,7 +232,8 @@ class VoiceLink(QObject):
                         waiting[0] += 1
 
                         def rep(name, why):
-                            parts.append(f"playing {name.lower()}" if name else f"couldn't play — {why}")
+                            parts.append(f"playing {name.lower()}" if name else
+                                         why if str(why).startswith("couldn't") else f"couldn't play — {why}")
                             waiting[0] -= 1
                             fin()
                         r.spotify.play_search(a["query"], a.get("search_type"), a.get("speaker"), rep,

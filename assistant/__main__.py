@@ -323,7 +323,7 @@ class Assistant:
         fresh_dot = self.on_dot and self.dot is not None and not follow and getattr(self, "_dot_woke", False)
         self._dot_woke = False
         self._dot_spoke = False
-        self.ears.cue = None
+        self.ears.cue = self.ears.gate = None
         if fresh_dot:
             # A request the Dot began: its sound goes to Sarvam whole and untouched (from 0.5 s: the Dot puts 0.8 s
             # of silence first). Room's chime has already played, at the wake itself (_dot_ding), so it falls in
@@ -335,6 +335,8 @@ class Assistant:
                 # end, after 0.8 s of silence, so it ends 1.4–1.6 s in. What you say straight after it is the request
                 self.ears.tail = 1.7 if self.dot_wake_sent else 0.9
                 self.ears.cue = self._cue if self.dot_chime == "pause" else None
+                # over music: wait for it to be down, chime, and take what is said after the chime (Listener.gate)
+                self.ears.gate = self.duck.quiet if self.dot_chime == "pause" else None
             else:
                 self.ears.tail = 2.0 if self.dot_wake_sent else 1.2
             self.ears.whole_from = 0.5

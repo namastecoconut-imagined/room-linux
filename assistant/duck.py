@@ -8,8 +8,11 @@ import json
 import os
 import subprocess
 import threading
+import time
 
 LEVEL = 0.15            # music at 15 % of where it was while you talk and Room answers
+LAG = 0.15              # a stream turned down is quiet in the room this much later (the speaker's own buffer)…
+LAG_BT = 0.45           # …and a Bluetooth speaker has more of the old, loud sound still on its way (quiet())
 FLOOR = 0.86            # while Room talks, the speaker is set to this (wpctl's scale) — Settings → More settings → Sound →
                         # Assistant's voice (__main__.floor), up or down from where the music had it: Room's voice shares
                         # the speaker with the music, so a speaker turned down for music left the voice too quiet, and
@@ -26,6 +29,10 @@ class Duck:
         self.floor = floor
         self.sink_was = None        # the speaker's level before it was set for the conversation
         self.target = None          # which speaker that is: the Surface's own (speaker.py), set at down()
+        self.on = False
+        self.ready = threading.Event()      # down() has been carried out (quiet())
+        self.music = False                  # …and something was playing when it was
+        self.quiet_at = 0.0                 # …which is quiet in the room from this moment
         self.q = queue.Queue()
         threading.Thread(target=self._worker, daemon=True).start()
 
@@ -40,6 +47,17 @@ class Duck:
         stream at its full level while the speaker is still set for Room's voice: it played loud over the answer,
         then dropped when the conversation ended (14 Dec). Only while a conversation has things turned down."""
         self.q.put("cover")
+
+    def quiet(self):
+        """For a request said over music (Listener.gate): None until down() has been carried out, "none" if nothing
+        was playing, "wait" while the music is still loud in the room, "go" once it is down. "Alexa, turn it down"
+        in one breath over music reached Sarvam as music with a voice under it, and came back as nothing (15 Dec):
+        the music is only lowered once "Alexa" has been heard, and a Bluetooth speaker plays on a moment longer."""
+        if not self.ready.is_set():
+            return None
+        if not self.music:
+            return "none"
+        return "go" if time.time() >= self.quiet_at else "wait"
 
     def settle(self, timeout=3.0):
         """Wait until everything asked for so far has been done. Before Room is asked to set a volume: up() only
@@ -58,14 +76,27 @@ class Duck:
             try:
                 # the music down FIRST, then the speaker up: the other way round, the music blared for a moment
                 if want == "down" and not self.saved:
-                    for sid, app, v in self._streams():
+                    t0, nodes = time.time(), self._dump()
+                    playing = False
+                    for sid, app, v, running in self._streams(nodes, True):
                         self.saved[sid] = (app, v)
+                        playing = playing or (running and v > 0.02)
                         subprocess.run(["wpctl", "set-volume", str(sid), f"{v * LEVEL:.3f}"], timeout=2,
                                        stderr=subprocess.DEVNULL)
+                    if not self.ready.is_set():
+                        bt = playing and self._bluetooth(nodes)
+                        self.music, self.quiet_at = playing, time.time() + (LAG_BT if bt else LAG)
+                        self.ready.set()
+                        if playing:
+                            print(f"[assistant] music was playing{' (Bluetooth speaker)' if bt else ''} — down in "
+                                  f"{time.time() - t0:.2f} s", flush=True)
                 if want == "down":
                     self.on = True
+                    self.ready.set()
                 if want == "up":
                     self.on = False
+                    self.ready.clear()
+                    self.music = False
                 if want == "cover" and getattr(self, "on", False):
                     # new streams go down; and one that has come back up goes down again — when Spotify starts on
                     # the Surface, Room puts it "to full" a second later, which undid this (14 Dec, in the log:
@@ -126,8 +157,23 @@ class Duck:
             return None
 
     @staticmethod
-    def _streams():
-        nodes = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=3).stdout or "[]")
+    def _dump():
+        return json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=3).stdout or "[]")
+
+    @staticmethod
+    def _bluetooth(nodes):
+        """Is a Bluetooth speaker connected (the music's sound is then later still: LAG_BT)?"""
+        for n in nodes:
+            p = (n.get("info") or {}).get("props") or {}
+            if p.get("media.class") == "Audio/Sink" and str(p.get("node.name", "")).startswith("bluez_output"):
+                return True
+        return False
+
+    @staticmethod
+    def _streams(nodes=None, state=False):
+        """(id, app, level) of every app's sound; with state, also whether it is playing right now."""
+        if nodes is None:
+            nodes = Duck._dump()
         out = []
         for n in nodes:
             p = (n.get("info") or {}).get("props") or {}
@@ -144,5 +190,7 @@ class Duck:
             props = (((n.get("info") or {}).get("params") or {}).get("Props") or [{}])[0] or {}
             vols = props.get("channelVolumes") or [1.0]
             app = p.get("application.name") or p.get("application.process.binary") or name
-            out.append((n["id"], app, max(vols) ** (1 / 3)))          # wpctl's scale (cubic)
+            row = (n["id"], app, max(vols) ** (1 / 3))                # wpctl's scale (cubic)
+            # (a stream with no state given counts as playing: better a chime to wait for than a command lost)
+            out.append(row + ((n.get("info") or {}).get("state", "running") == "running",) if state else row)
         return out

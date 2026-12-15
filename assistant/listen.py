@@ -403,6 +403,9 @@ class Listener:
     CUE_MUTE = 0.64         # …and this much of the mic after it is the chime itself (0.22 s, the speaker's quarter
                             # second, the room): silenced, and not speech
     cue = None              # what plays it (the assistant sets it per request)
+    gate = None             # said over music (the assistant sets it per request: duck.quiet): see record()
+    GATE_UNSURE = 1.0       # not known this long after the wake word whether music is playing: there is none
+    GATE_MAX = 2.5          # the music still not down this long after the wake word: listen anyway
     END_QUIET = 1.4         # once you've started: this much silence and you've finished (1.0 cut people off when they
                             # paused mid-sentence — "set a timer for… ten minutes"; "assistant": {"endQuiet": …})
     STILL_SPEECH = 0.35     # once you've started, a frame this likely to be speech still counts as you talking (Silero's
@@ -496,7 +499,12 @@ class Listener:
             self.on_level(0.0)
         frames, started, quiet, t0 = [], None, 0.0, time.time()
         tail, whole = (self.TAIL, None) if fresh else (self.tail, self.whole_from)
+        onset0 = onset
         onset += max(0.0, tail - self.TAIL)
+        # over music (gate): the music is only lowered once "Alexa" is heard, so what is said in the same breath is
+        # said over it, and the stream until it is down is music, which can pass for a voice. So then: nothing counts
+        # until the music is down; the chime says so; the request is what comes after the chime, and only that is sent
+        gstate, tail0, held = ("ask" if (self.gate and not fresh) else "off"), tail, None
         # the chime only for someone who waits for it (cue, set by the assistant for a request the Dot began): said in
         # one breath — "Alexa, turn on the lights" — there is speech straight after the wake word and no chime comes;
         # nothing by CUE_AFTER and it plays, and what the mic hears of it (CUE_MUTE) is silenced and isn't speech
@@ -513,6 +521,27 @@ class Listener:
                 continue
             frames.append(f)
             t = len(frames) * FRAME / RATE
+            if gstate == "ask":
+                g = self.gate()
+                if g == "none" or (g is None and t > tail0 + self.GATE_UNSURE):
+                    gstate = "off"
+                elif g is not None:
+                    gstate, started, quiet, cue_at, asked, job = "held", None, 0.0, None, set(), None
+            if gstate == "held":
+                if (t >= tail0 and self.gate() == "go") or t > tail0 + self.GATE_MAX:
+                    gstate, held = "off", round(t, 2)
+                    if self.cue:
+                        try:
+                            self.cue()
+                        except Exception as e:
+                            log("chime:", repr(e))
+                    mute_to = t + self.CUE_MUTE
+                    tail = whole = mute_to
+                    onset = mute_to + onset0
+                    self.vad.reset()
+                    log(f"over music: it is down {t:.2f} s into the Dot's sound — chime, and the request is what comes now")
+                else:
+                    continue
             if cue_at is not None and t >= cue_at:
                 if started is None:
                     try:
@@ -573,4 +602,5 @@ class Listener:
                 if self.on_level:
                     self.on_level(0.0)
                 a = np.concatenate(frames)[int((started if whole is None else min(whole, started)) * RATE):]
-                return a, {"onset": round(started, 2), "spoke": round(t - quiet - started, 2), "took": round(time.time() - t0, 2)}
+                return a, {"onset": round(started, 2), "spoke": round(t - quiet - started, 2), "took": round(time.time() - t0, 2),
+                           **({"held": held} if held else {})}

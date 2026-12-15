@@ -52,6 +52,8 @@ class Assistant:
         self.dot = None
         self.dot_wake_sent = False
         self.dot_chimes = False
+        self.dot_voice = None
+        self._dot_spoke = False            # this turn's answer went to the Dot's speaker (its request is over then)
         dot = a.get("dot")
         if dot and dot.get("host"):
             try:
@@ -73,6 +75,12 @@ class Assistant:
                     self.dot.on_wake = self._dot_ding
                     self.dot.blank = (1.3, 2.0) if self.dot_wake_sent else (0.7, 1.4)
                 log("dot: the chime is " + ("the Dot's own" if self.dot_chimes else "Room's, on the Surface"))
+                # Room's answers on the Dot's own speaker ("dot": {"speak": true}): the Dot takes its own speaker out
+                # of what its mics hear, and stops it by itself at "Alexa". The Surface's speakers when it can't.
+                if dot.get("speak"):
+                    from .dotmic import DotVoice
+                    self.dot_voice = DotVoice(self.dot)
+                    log("dot: Room's answers are spoken on the Dot (the Surface's speakers if it can't)")
                 log(f"dot: {dot['host']}:{dot.get('port', 16700)} — the ear when reachable, Surface mic otherwise")
             except Exception as e:
                 log("dot: couldn't set up —", repr(e))
@@ -90,6 +98,7 @@ class Assistant:
                 log("end of turn: Smart Turn couldn't load — the silence rule instead:", repr(e))
         self.talking = False
         self.voice = Voice()
+        self.voice.route = self.voice_out
         # the echo canceller pauses while Room speaks unless "echoWhileSpeaking" (default on): with it working, Room's own
         # voice is taken out of the mic and "Alexa" over an answer stands out. (It was paused because its Python work
         # competed with the voice and made it break up — back when the Dolby filter was eating half a core.)
@@ -107,6 +116,17 @@ class Assistant:
             log("no sarvamKey in config.json — it can't understand speech")
         if not self.brain:
             log("no anthropicKey in config.json — it can't answer")
+
+    def voice_out(self, text: str):
+        """Where this answer is spoken: the Dot's speaker — or None, the Surface's. On the Surface when the Dot isn't
+        the ear or its speaker failed, and when the answer asks something: once the Dot plays an answer its request
+        is over and its mic is off, and Room is about to listen for yours (this firmware can't be told to listen
+        again without "Alexa")."""
+        v = self.dot_voice
+        if v is None or not self.on_dot or not v.ok or "?" in (text or ""):
+            return None
+        self._dot_spoke = True
+        return v
 
     def _dot_ding(self):
         """The chime, the instant the Dot hears "Alexa" (called from the Dot's link, before anything else is set up:
@@ -258,8 +278,10 @@ class Assistant:
             follow = True
         self.duck.up()
         self.talking = False
-        if self.on_dot and self.dot is not None:
-            self.dot.pipeline_done()      # the Dot streamed through the turn (incl. follow-ups); let it idle now
+        if self.on_dot and self.dot is not None and not self._dot_spoke:
+            # the Dot streamed through the turn (incl. follow-ups); let it idle now. (Not when it spoke the answer:
+            # the end of what it played ended its request already.)
+            self.dot.pipeline_done()
 
     def turn(self, follow: bool) -> bool:
         """One request and its answer. True if it should listen again (it asked a question)."""
@@ -272,6 +294,7 @@ class Assistant:
         self.state(state="listening", stage="follow" if follow else "wake", heard="", reply="", line="", card="")
         fresh_dot = self.on_dot and self.dot is not None and not follow and getattr(self, "_dot_woke", False)
         self._dot_woke = False
+        self._dot_spoke = False
         if fresh_dot:
             # A request the Dot began: its sound goes to Sarvam whole and untouched (from 0.5 s: the Dot puts 0.8 s
             # of silence first). Room's chime has already played, at the wake itself (_dot_ding), so it falls in
@@ -426,6 +449,9 @@ class Assistant:
         # a mind reader."), so it can't need the answer to END in "?" (18 Nov).
         asked = "?" in spoken
         again = bool(spoken) and not self.cancelled and (asked or out.get("follow_up") is True)
+        if again and self._dot_spoke:
+            again = False            # the Dot spoke (part of) it: its mic is off until the next "Alexa"
+            log("follow-up: not possible, the answer was spoken on the Dot")
         log(f"follow-up: {'listening again' if again else 'not listening again'} "
             f"(asked a question: {'yes' if asked else 'no'} · Claude's follow_up: {out.get('follow_up')})")
         if not again:
@@ -445,13 +471,20 @@ class Assistant:
         if self.on_dot:
             self.dot._wake.clear()
         while self.voice.busy and not self.cancelled:
+            if self.on_dot and self.dot._wake.is_set():
+                # the Dot itself heard "Alexa" and began a new request (over an answer it was playing, it has cut
+                # that too): what comes now is that request, as after any "Alexa" to the Dot
+                self.dot._wake.clear()
+                log("Alexa over Room's voice (the Dot heard it) — stopping it, listening")
+                self.voice.stop()
+                w.reset(); self.ears.last_wake = time.time()
+                self._dot_woke = True
+                return True
             try:
                 f = self.ears.mic.q.get(timeout=0.1)
             except queue.Empty:
                 continue
             sc = w.score(f)
-            if self.on_dot and self.dot._wake.is_set():       # the Dot itself heard "Alexa" and started afresh
-                self.dot._wake.clear(); sc = 1.0
             if sc >= self.barge_threshold:
                 log(f"Alexa over Room's voice ({sc:.2f}{' · Dot' if self.on_dot else ''}) — stopping it, listening")
                 self.voice.stop()

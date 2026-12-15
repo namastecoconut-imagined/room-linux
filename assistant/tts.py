@@ -81,6 +81,10 @@ class Voice:
     def __init__(self, name: str = NAME):
         self.player = Player()
         self.player.start()
+        # where an answer is spoken: the Surface's speakers (player), unless route(text) names another with the same
+        # calls (the Dot's own speaker: dotmic.DotVoice). `out` is where the current answer is going.
+        self.route = None
+        self.out = self.player
         self.gen = 0
         self.making = False
         self.lock = threading.Lock()                         # one sentence made at a time
@@ -157,7 +161,16 @@ class Voice:
         words then, not before); done() once it's all been played (or it was stopped)."""
         self.gen += 1
         g = self.gen
-        self.player.begin()
+        was, p = self.out, self.player
+        if self.route:
+            try:
+                p = self.route(text) or self.player
+            except Exception as e:
+                log("voice: route():", repr(e))
+        if was is not p:
+            was.stop()                       # (the answer before went the other way: it stops there)
+        self.out = p
+        p.begin()
 
         def go():
             self.making = True
@@ -167,7 +180,7 @@ class Voice:
             def out(y):
                 if g != self.gen:
                     return
-                self.player.feed(y, self.rate)
+                p.feed(y, self.rate)
                 if first[0]:
                     first[0] = False
                     log(f"voice: first sound {time.time() - t0:.2f} s after the answer")
@@ -189,9 +202,9 @@ class Voice:
             finally:
                 self.making = False
                 if g == self.gen:
-                    self.player.end()
-                    self.player.wait_done()
-                    s1 = self.player.stats()
+                    p.end()
+                    p.wait_done()
+                    s1 = p.stats()
                     if s1["starved"] or s1["xruns"]:
                         log(f"voice: broke up — ran dry {s1['starved']}× (made slower than it played), "
                             f"sound system missed {s1['xruns']} blocks (so far, all told)")
@@ -202,8 +215,10 @@ class Voice:
     def stop(self):
         self.gen += 1
         self.player.stop()
+        if self.out is not self.player:
+            self.out.stop()
 
     @property
     def busy(self) -> bool:
         """Making or speaking. Speaking ends at the answer's predicted end (player.py), never on a stalled speaker."""
-        return self.making or self.player.speaking
+        return self.making or self.player.speaking or (self.out is not self.player and self.out.speaking)

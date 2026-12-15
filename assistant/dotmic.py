@@ -9,7 +9,8 @@ It keeps the link up by itself (reconnecting with a backoff). `connected` says w
 now; the assistant uses that to fall back to the Surface mic when the Dot is away. Config (config.json):
   "assistant": {"dot": {"host": "192.168.0.14", "port": 16700}}
 
-Nothing is sent back to the Dot to play — Room answers on the Surface's own speakers, as always.
+Room's answers can be played on the Dot's own speaker too (DotVoice, below; "dot": {"speak": true}): the Dot takes
+its own speaker out of what its mics hear, which it can't do for the Surface's. Off, Room answers on the Surface.
 
 The Dot's sound goes through untouched. Its own settings are meant to be: "Wake word in the request" on, "Wake
 sound" off, "Wake sound removal" off, "Noise reduction" off, "Mic level" -26 dBFS (14 Dec: a night of cutting the
@@ -29,6 +30,7 @@ from wyoming.audio import AudioStart, AudioStop, AudioChunk
 from wyoming.wake import Detection
 from wyoming.ping import Ping, Pong
 from wyoming.pipeline import RunPipeline
+from wyoming.snd import Played
 
 RATE, FRAME = 16000, 1280      # 80 ms frames, to match listen.py
 
@@ -58,6 +60,8 @@ class DotMic:
         self.down_since = time.time()          # when the link went away (None while it's up)
         self.on_connect = None                 # called when the link comes up
         self._wake = threading.Event()         # set on a detection, waited on by wait_wake()
+        self.played = threading.Event()        # the Dot has played what say() sent it
+        self.voice = None                      # a DotVoice, when Room's answers are played on the Dot
         self._buf = np.zeros(0, dtype=np.int16)
         self._in_rate = RATE                   # the Dot's audio rate, from AudioStart (resampled if not 16 kHz)
         self._thread = None
@@ -110,6 +114,27 @@ class DotMic:
             await client.write_event(AudioStop(timestamp=0).event())
         except Exception:
             pass
+
+    def say(self, pcm: np.ndarray, rate: int) -> bool:
+        """One stretch of sound for the Dot's speaker, sent whole (int16, mono). The Dot plays it and answers
+        "played"; while it plays, "Alexa" makes the Dot drop the rest and start a new request by itself."""
+        client, loop = self._client, self._loop
+        if client is None or loop is None or not len(pcm):
+            return False
+        self.played.clear()
+        data = np.asarray(pcm, dtype="<i2").tobytes()
+
+        async def go():
+            await client.write_event(AudioStart(rate=rate, width=2, channels=1, timestamp=0).event())
+            for i in range(0, len(data), 4096):
+                await client.write_event(AudioChunk(rate=rate, width=2, channels=1, audio=data[i:i + 4096]).event())
+            await client.write_event(AudioStop(timestamp=0).event())
+        try:
+            asyncio.run_coroutine_threadsafe(go(), loop).result(timeout=5)
+            return True
+        except Exception as e:
+            log("dot: couldn't send its speaker the sound —", repr(e))
+            return False
 
     # -- the Wyoming link ----------------------------------------------------
     def _loop_thread(self):
@@ -190,7 +215,11 @@ class DotMic:
                         self.on_wake()
                     except Exception:
                         pass
+                if self.voice is not None:
+                    self.voice.cut()              # "Alexa" over an answer the Dot was playing: the rest isn't sent
                 self._wake.set()
+            elif Played.is_type(ev.type):
+                self.played.set()                 # the Dot has played what it was sent (DotVoice waits on this)
             elif AudioStart.is_type(ev.type):
                 a = AudioStart.from_event(ev)
                 self._in_rate = a.rate or RATE
@@ -249,3 +278,110 @@ class DotMic:
                 self.q.get_nowait()
         except queue.Empty:
             pass
+
+
+class DotVoice:
+    """Room's voice on the Dot's own speaker: what tts.Voice gives its player, sent to the Dot instead.
+
+    One sentence at a time. Each is sent whole and the next waits until the Dot says it has played the one before:
+    the Dot cuts what it is playing the moment it hears "Alexa" (and starts the new request by itself), but only up
+    to the end of what it was last sent — so nothing is sent ahead. Room then learns of the cut by the new request
+    arriving (DotMic, which calls cut()), and sends no more.
+
+    Has the calls of player.Player that tts.Voice and the assistant use: begin, feed, end, stop, busy, speaking,
+    wait_done, stats. If the Dot doesn't confirm a sentence, `ok` goes False for RETRY seconds and Room speaks on the
+    Surface meanwhile (the assistant's choice: Assistant.voice_out)."""
+    LEAD = 0.05         # s of silence before each sentence (the Dot's amplifier wakes on the first samples)
+    LATE = 3.0          # s past a sentence's own length to wait for "played" before giving up on it
+    RETRY = 300.0       # s the Dot's speaker is left alone after it failed
+
+    def __init__(self, dot: DotMic):
+        self.dot = dot
+        dot.voice = self
+        self._q: queue.Queue = queue.Queue()
+        self._gen = 0
+        self._active = 0            # sentences queued or playing
+        self._lock = threading.Lock()
+        self.bad_until = 0.0
+        self.spoke = False          # something was sent to the Dot's speaker since begin()
+        threading.Thread(target=self._run, name="dotvoice", daemon=True).start()
+
+    @property
+    def ok(self) -> bool:
+        return self.dot.connected.is_set() and time.time() >= self.bad_until
+
+    def begin(self):
+        self.stop()
+        self.spoke = False
+
+    def feed(self, samples, rate=None):
+        if isinstance(samples, (bytes, bytearray, memoryview)):
+            x = np.frombuffer(samples, dtype="<i2")
+        else:
+            x = (np.clip(np.asarray(samples, dtype=np.float32), -1, 1) * 32767).astype("<i2")
+        if not len(x):
+            return
+        rate = int(rate or 22050)
+        x = np.concatenate([np.zeros(int(self.LEAD * rate), dtype="<i2"), x])
+        with self._lock:
+            self._active += 1
+            self._q.put((self._gen, x, rate))
+
+    def end(self):
+        pass
+
+    def _run(self):
+        while True:
+            gen, x, rate = self._q.get()
+            try:
+                if gen != self._gen:
+                    continue                                   # (stopped, or cut by "Alexa", before its turn)
+                secs = len(x) / rate
+                if not self.dot.say(x, rate):
+                    self._failed("the sound couldn't be sent")
+                    continue
+                self.spoke = True
+                end = time.time() + secs + self.LATE
+                while time.time() < end and gen == self._gen and not self.dot.played.wait(0.05):
+                    pass
+                if gen == self._gen and not self.dot.played.is_set():
+                    self._failed(f"it didn't say it had played {secs:.1f} s of sound")
+                else:
+                    # a breath between sentences — and time for a new request to show itself: cut by "Alexa", the Dot
+                    # says "played" and starts the request in the same moment, and the next sentence must not go out
+                    # into it
+                    time.sleep(0.15)
+            finally:
+                with self._lock:
+                    self._active = max(0, self._active - 1)
+
+    def _failed(self, why):
+        self.bad_until = time.time() + self.RETRY
+        log(f"dot: its speaker — {why}; Room speaks on the Surface for the next {self.RETRY / 60:.0f} min")
+        self.stop()
+
+    def stop(self):
+        """No more of this answer (what the Dot already has, it plays out: a sentence at most)."""
+        with self._lock:
+            self._gen += 1
+
+    def cut(self):
+        """The Dot heard "Alexa" over the answer and dropped the rest itself."""
+        if self.speaking:
+            log("dot: \"Alexa\" over Room's voice — the Dot stopped it, listening")
+        self.stop()
+
+    @property
+    def busy(self) -> bool:
+        return self.speaking
+
+    @property
+    def speaking(self) -> bool:
+        return self._active > 0
+
+    def wait_done(self):
+        while self.speaking:
+            time.sleep(0.05)
+
+    def stats(self) -> dict:
+        return {"starved": 0, "xruns": 0, "buffered_s": 0.0}

@@ -660,12 +660,17 @@ def _alike(a: str, b: str) -> float:
 
 def pick_track(items: list, title: str, artist: str = ""):
     """Which of Spotify's answers is the song asked for → (the track or None, why). With an artist named, only songs
-    of theirs (any of a song's artists, names alike 0.8 or more) count, and the title has to sound like the one asked
+    of theirs (any of a song's artists, names alike 0.8 or more; of several named, any one) count, and the title has to sound like the one asked
     (0.6 or more): no such song, nothing — never another artist's song of the same name. With no artist, the first
     answer whose title sounds like it; none: Spotify's own first answer, as before."""
+    import re
+    # several artists named ("Fred again.., Yung Bleu", "A & B", "A feat. B") are each a name: one of them on the song
+    # is enough. Taken as one name, the song itself, asked for with both its artists, was "not found" (15 Dec)
+    names = [n for n in re.split(r"\s*(?:,|&|\band\b|\bx\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b)\s*", artist or "", flags=re.I) if _plain(n)]
+    names = names + [artist] if len(names) > 1 else names
     best, score = None, 0.0
     for it in items:
-        if artist and max((_alike(artist, a.get("name", "")) for a in it.get("artists") or []), default=0) < 0.8:
+        if names and max((_alike(n, a.get("name", "")) for n in names for a in it.get("artists") or []), default=0) < 0.8:
             continue
         t = _alike(title, it.get("name", ""))
         if t > score:                         # (the earlier answer wins a tie: Spotify's own order)

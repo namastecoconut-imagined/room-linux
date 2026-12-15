@@ -51,6 +51,7 @@ class Assistant:
         self.on_dot = False
         self.dot = None
         self.dot_wake_sent = False
+        self.dot_chimes = False
         dot = a.get("dot")
         if dot and dot.get("host"):
             try:
@@ -58,10 +59,20 @@ class Assistant:
                 self.dot = DotMic(dot["host"], dot.get("port", 16700), keep=dot.get("keep"))
                 # the Dot's own setting "Wake word in the request" is on ("dot": {"wakeInRequest": false} if it isn't)
                 self.dot_wake_sent = dot.get("wakeInRequest", True) is not False
-                self.dot.on_wake = self._dot_ding
-                # where Room's chime lands in what the Dot sends: after its 0.8 s of silence and, when it sends the
-                # wake word too, the ~0.7 s of that (the chime is 0.22 s, plus the speaker's delay and the room)
-                self.dot.blank = (1.3, 2.0) if self.dot_wake_sent else (0.7, 1.4)
+                # Who chimes at "Alexa" ("dot": {"chime": "dot"} or "surface", the default).
+                # "surface": Room's chime on the Surface's speakers. The Dot's mics hear it, so where it lands in what
+                #   the Dot sends is silenced (after its 0.8 s of silence and, when it sends the wake word too, the
+                #   ~0.7 s of that; the chime is 0.22 s, plus the speaker's delay and the room) and nothing in the
+                #   first 2 s counts as the request. That is right for someone who waits for the chime. Said in one
+                #   breath — "Alexa, turn on the lights" — the first word is in the silenced part: "On the lights at
+                #   maximum brightness", "Weather like"; a short one ("pause") is gone whole (15 Dec, from the log).
+                # "dot": the Dot plays its own wake sound (its settings: Wake sound on, Wake sound removal on) — it
+                #   takes its own speaker out of what its mics hear. Room plays nothing and silences nothing.
+                self.dot_chimes = str(dot.get("chime", "surface")).lower() == "dot"
+                if not self.dot_chimes:
+                    self.dot.on_wake = self._dot_ding
+                    self.dot.blank = (1.3, 2.0) if self.dot_wake_sent else (0.7, 1.4)
+                log("dot: the chime is " + ("the Dot's own" if self.dot_chimes else "Room's, on the Surface"))
                 log(f"dot: {dot['host']}:{dot.get('port', 16700)} — the ear when reachable, Surface mic otherwise")
             except Exception as e:
                 log("dot: couldn't set up —", repr(e))
@@ -267,7 +278,12 @@ class Assistant:
             # the first moments of the stream: with the Dot's "Wake word in the request" on that is the silence,
             # "Alexa", then the chime, and nothing in the first 2 s starts or ends a request (without it, 1.2 s) —
             # or "Alexa", a breath, then the request ended on the breath, and the chime counted as speech (14 Dec).
-            self.ears.tail = 2.0 if self.dot_wake_sent else 1.2
+            if self.dot_chimes:
+                # only the wake word itself is passed over (it ends about 1.5 s in: 0.8 s of silence, then "Alexa");
+                # what you say straight after it is the request
+                self.ears.tail = 1.5 if self.dot_wake_sent else Listener.TAIL
+            else:
+                self.ears.tail = 2.0 if self.dot_wake_sent else 1.2
             self.ears.whole_from = 0.5
         else:
             self.ears.tail, self.ears.whole_from = Listener.TAIL, None

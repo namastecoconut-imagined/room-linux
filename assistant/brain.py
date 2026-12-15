@@ -316,6 +316,9 @@ is Fred again..'s "Bleu (better with time)"; "the weekend" is The Weeknd). For a
 they named one, "artist" — in their real spelling when you recognise the song, otherwise as heard — and write the \
 query from those. Never drop or swap the artist they named: Room plays only a song by that artist whose title \
 sounds like the one asked.
+- "Play something better", "something else", "another song", "change the song", "not this one": no song is named. \
+Use command "next" and say nothing about what was playing. Never give the song that is playing now as the song to \
+play, unless they ask for it again ("play that again", "from the start"). One artist per "artist": the main one.
 - "my_playlists" are their own Spotify playlists, Liked Songs first: if they ask for one, use kind "play" with its \
 uri ("my liked songs", "my likes", "songs I've liked" → uri "liked"). Never search for those. Otherwise search.
 - "goodnight" = all lights off and pause music. "turn everything off" = all lights off.

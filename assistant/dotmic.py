@@ -294,6 +294,7 @@ class DotVoice:
     LEAD = 0.05         # s of silence before each sentence (the Dot's amplifier wakes on the first samples)
     LATE = 3.0          # s past a sentence's own length to wait for "played" before giving up on it
     RETRY = 300.0       # s the Dot's speaker is left alone after it failed
+    BREATH = 0.25       # s between one sentence's end and the next being sent: the pause at a full stop
 
     def __init__(self, dot: DotMic):
         self.dot = dot
@@ -341,16 +342,24 @@ class DotVoice:
                     self._failed("the sound couldn't be sent")
                     continue
                 self.spoke = True
-                end = time.time() + secs + self.LATE
+                sent = time.time()
+                end = sent + secs + self.LATE
                 while time.time() < end and gen == self._gen and not self.dot.played.wait(0.05):
                     pass
                 if gen == self._gen and not self.dot.played.is_set():
                     self._failed(f"it didn't say it had played {secs:.1f} s of sound")
-                else:
-                    # a breath between sentences — and time for a new request to show itself: cut by "Alexa", the Dot
-                    # says "played" and starts the request in the same moment, and the next sentence must not go out
-                    # into it
-                    time.sleep(0.15)
+                elif gen == self._gen:
+                    # The next sentence goes out only once this one has had its own length to play, whatever the
+                    # Dot says: its "played" can come before the sound has left its speaker, and the next sentence
+                    # then ran into the end of this one, with no pause at the full stop (15 Dec). Then a breath —
+                    # which is also time for a new request to show itself: cut by "Alexa", the Dot says "played"
+                    # and starts the request in the same moment, and the next sentence must not go out into it.
+                    took = time.time() - sent
+                    if took < secs - 0.3:
+                        log(f"dot: it said \"played\" {took:.2f} s after being sent {secs:.2f} s of sound — waiting out the rest")
+                    while gen == self._gen and time.time() < sent + secs + self.BREATH:
+                        time.sleep(0.02)
+                    time.sleep(0.05)
             finally:
                 with self._lock:
                     self._active = max(0, self._active - 1)

@@ -77,8 +77,8 @@ class Assistant:
                 self.dot_chime = str(dot.get("chime", "surface")).lower()
                 if self.dot_chime not in ("dot", "pause"):
                     self.dot_chime = "surface"
-                    self.dot.on_wake = self._dot_ding
                     self.dot.blank = (1.3, 2.0) if self.dot_wake_sent else (0.7, 1.4)
+                self.dot.on_wake = self._dot_wake
                 log("dot: the chime is " + {"dot": "the Dot's own", "pause": "Room's, when you wait for it",
                                             "surface": "Room's, at every \"Alexa\""}[self.dot_chime])
                 # Room's answers on the Dot's own speaker ("dot": {"speak": true}): the Dot takes its own speaker out
@@ -138,6 +138,19 @@ class Assistant:
         """The chime for someone who said "Alexa" and waited (Listener.cue)."""
         if not self.voice.busy:
             self.voice.player.begin(); self.voice.player.feed(*chime()); self.voice.player.end()
+
+    def _dot_wake(self):
+        """The instant the Dot hears "Alexa" (from the Dot's link, before the conversation is set up): the music
+        starts going down now, not a step later, and in the "surface" way of chiming the chime plays."""
+        try:
+            if not self.talking:
+                self.duck.floor = self.floor()
+                self._early = True
+            self.duck.down()
+        except Exception as e:
+            log("music down:", repr(e))
+        if self.dot_chime == "surface":
+            self._dot_ding()
 
     def _dot_ding(self):
         """The chime, the instant the Dot hears "Alexa" (called from the Dot's link, before anything else is set up:
@@ -252,6 +265,9 @@ class Assistant:
                 self.ears.mic, self.on_dot = self.dot, True      # record() reads the Dot's frames
                 score = self.dot.wait_wake(timeout=3.0)
                 if score is None or score == -2.0:               # nothing yet, or the Dot dropped: look again
+                    if getattr(self, "_early", False) and not self.dot._wake.is_set():
+                        self._early = False                      # lowered for a request that never came: back up
+                        self.duck.up()
                     continue
                 self._dot_woke = True                            # a request the Dot itself began (turn())
             elif self.surface_mic is not None:
@@ -276,6 +292,7 @@ class Assistant:
         follow, turns = False, 0
         self.cancelled = False
         self.talking = True
+        self._early = False
         self.duck.floor = self.floor()
         self.duck.down()
         while True:
